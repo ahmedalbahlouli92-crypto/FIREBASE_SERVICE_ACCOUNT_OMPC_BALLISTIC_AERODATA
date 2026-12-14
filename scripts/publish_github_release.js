@@ -19,8 +19,8 @@ function getGitHubToken() {
 const GITHUB_TOKEN = getGitHubToken();
 const OWNER = 'ahmedalbahlouli92-crypto';
 const REPO = 'FIREBASE_SERVICE_ACCOUNT_OMPC_BALLISTIC_AERODATA';
-const TAG_NAME = 'v2.0.14';
-const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.14 (Modern Executive UI, Day/Week/Month/Year Activity, Lots by Caliber, Compact SPC & Rule-Aligned Certificate)';
+const TAG_NAME = 'v2.0.15';
+const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.15 (Test Date Distribution Fix & Guaranteed 1-Page Final Lot Certificate)';
 const BODY = `## OMPC Ballistic AeroData v2.0.14
 
 Major UX & analytical modernization across Dashboard, Inspection Logs, Log Entry, SPC Matrix, and Final Lot Acceptance Certificate:
@@ -147,7 +147,7 @@ async function main() {
     { name: 'OMPC_Ballistic_AeroData.exe', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.exe' },
     { name: 'OMPC_Ballistic_AeroData_Portable.zip', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_Portable.zip' },
     { name: 'Force_Unlock_All.bat', path: 'C:\\Users\\user\\Desktop\\Force_Unlock_All.bat' },
-    { name: 'OMPC_Ballistic_AeroData_v2.0.14.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.14.apk' },
+    { name: 'OMPC_Ballistic_AeroData_v2.0.15.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.15.apk' },
     { name: 'OMPC_Ballistic_AeroData.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.apk' },
     { name: 'supabase_tables_setup.sql', path: path.join(__dirname, '..', 'supabase_tables_setup.sql') }
   ];

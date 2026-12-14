@@ -115,50 +115,73 @@ class _DashboardTabState extends State<DashboardTab> {
     return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
   }
 
-  DateTime? parseTimestamp(String timestamp) {
-    final t = timestamp.trim();
+  /// Parses only strings that contain an explicit calendar date (never falls back to today for time-only strings).
+  DateTime? parseExplicitDate(String raw) {
+    final t = raw.trim();
     if (t.isEmpty) return null;
     try {
-      if (t.contains('/')) {
-        final parts = t.split(' ');
-        final dateParts = parts[0].split('/');
-        if (dateParts.length >= 3) {
-          int p0 = int.parse(dateParts[0]);
-          int p1 = int.parse(dateParts[1]);
-          int year = int.parse(dateParts[2]);
-          if (year < 100) year += 2000;
-          // Default M/d/yyyy, fall back to d/M/yyyy if first part > 12
-          final int month = p0 > 12 ? p1 : p0;
-          final int day = p0 > 12 ? p0 : p1;
+      // ISO format: yyyy-MM-dd or yyyy-MM-dd HH:mm:ss or yyyy-MM-ddTHH:mm:ss
+      final isoMatch = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})\b').firstMatch(t);
+      if (isoMatch != null) {
+        final year = int.parse(isoMatch.group(1)!);
+        final month = int.parse(isoMatch.group(2)!);
+        final day = int.parse(isoMatch.group(3)!);
+        if (year >= 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
           return DateTime(year, month, day);
         }
       }
-      if (t.contains('-')) {
-        final iso = DateTime.tryParse(t);
-        if (iso != null) {
-          return DateTime(iso.year, iso.month, iso.day);
-        }
-        final parts = t.split(' ');
-        final dateParts = parts[0].split('-');
-        if (dateParts.length >= 3) {
-          final year = int.parse(dateParts[0]);
-          final month = int.parse(dateParts[1]);
-          final day = int.parse(dateParts[2].substring(0, 2));
-          return DateTime(year, month, day);
+      // Slash format: yyyy/MM/dd or M/d/yyyy or dd/MM/yyyy
+      final slashMatch = RegExp(r'^(\d{1,4})/(\d{1,2})/(\d{1,4})\b').firstMatch(t);
+      if (slashMatch != null) {
+        final a = int.parse(slashMatch.group(1)!);
+        final b = int.parse(slashMatch.group(2)!);
+        final c = int.parse(slashMatch.group(3)!);
+        if (a > 1000) {
+          // yyyy/MM/dd
+          return DateTime(a, b, c);
+        } else {
+          final year = c < 100 ? c + 2000 : c;
+          final month = a > 12 ? b : a;
+          final day = a > 12 ? a : b;
+          if (year >= 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+            return DateTime(year, month, day);
+          }
         }
       }
-      if (t.toLowerCase().contains('am') || t.toLowerCase().contains('pm') || t.contains(':')) {
-        final now = DateTime.now();
-        return DateTime(now.year, now.month, now.day);
+      // Dash format: dd-MM-yyyy or MM-dd-yyyy
+      final dashMatch = RegExp(r'^(\d{1,2})-(\d{1,2})-(\d{2,4})\b').firstMatch(t);
+      if (dashMatch != null) {
+        final a = int.parse(dashMatch.group(1)!);
+        final b = int.parse(dashMatch.group(2)!);
+        final c = int.parse(dashMatch.group(3)!);
+        final year = c < 100 ? c + 2000 : c;
+        final month = a > 12 ? b : a;
+        final day = a > 12 ? a : b;
+        if (year >= 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+          return DateTime(year, month, day);
+        }
       }
       return null;
-    } catch (e) {
+    } catch (_) {
       return null;
     }
   }
 
+  DateTime? parseTimestamp(String timestamp) {
+    final explicit = parseExplicitDate(timestamp);
+    if (explicit != null) return explicit;
+    final t = timestamp.trim();
+    if (t.isEmpty) return null;
+    if (t.toLowerCase().contains('am') || t.toLowerCase().contains('pm') || t.contains(':')) {
+      final now = DateTime.now();
+      return DateTime(now.year, now.month, now.day);
+    }
+    return null;
+  }
+
+  /// Strictly prioritize the user-filled test date (`testTime`) over submission `timestamp`.
   DateTime? _resolveRecordDate(BallisticRecord r) {
-    return parseTimestamp(r.timestamp) ?? parseTimestamp(r.testTime);
+    return parseExplicitDate(r.testTime) ?? parseExplicitDate(r.timestamp) ?? parseTimestamp(r.timestamp);
   }
 
   bool _matchesTimePeriod(DateTime? d, String time, DateTime now, DateTimeRange? customRange) {
@@ -599,16 +622,18 @@ class _DashboardTabState extends State<DashboardTab> {
     if (_selectedTestName != 'All') activeFilterCount++;
     if (_selectedLot != 'Overall') activeFilterCount++;
 
-    // Recent logs sorted newest first
+    // Recent logs sorted newest first by user-filled test date (falling back to submission timestamp)
     final sortedFiltered = List<BallisticRecord>.from(filtered)
       ..sort((a, b) {
-        try {
-          final da = DateFormat('M/d/yyyy h:mm:ss a').parse(a.timestamp);
-          final db = DateFormat('M/d/yyyy h:mm:ss a').parse(b.timestamp);
-          return db.compareTo(da);
-        } catch (_) {
-          return b.timestamp.compareTo(a.timestamp);
+        final da = _resolveRecordDate(a);
+        final db = _resolveRecordDate(b);
+        if (da != null && db != null) {
+          final cmp = db.compareTo(da);
+          if (cmp != 0) return cmp;
         }
+        final ta = a.testTime.trim().isNotEmpty ? a.testTime.trim() : a.timestamp.trim();
+        final tb = b.testTime.trim().isNotEmpty ? b.testTime.trim() : b.timestamp.trim();
+        return tb.compareTo(ta);
       });
     final recentRecords = _selectedLot != 'Overall'
         ? sortedFiltered
@@ -1354,7 +1379,10 @@ class _DashboardTabState extends State<DashboardTab> {
                           rows: recentRecords.map((r) {
                             return DataRow(
                               cells: [
-                                DataCell(Text(r.timestamp, style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)))),
+                                DataCell(Text(
+                                  r.testTime.trim().isNotEmpty ? r.testTime.trim() : r.timestamp,
+                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                )),
                                 DataCell(Text(r.testName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.0, color: Color(0xFF0F172A)))),
                                 DataCell(Text(r.operators, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.0, color: Color(0xFF334155)))),
                                 DataCell(Text(r.shift, style: const TextStyle(fontSize: 12.0, color: Color(0xFF475569)))),
