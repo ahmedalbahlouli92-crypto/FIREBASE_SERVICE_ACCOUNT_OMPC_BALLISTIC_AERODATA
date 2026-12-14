@@ -16,6 +16,7 @@ class TrendLineChart extends StatefulWidget {
   final String? selectedCaliber;
   final String? selectedTestType;
   final String currentModule;
+  final Widget? extraAction;
 
   const TrendLineChart({
     Key? key,
@@ -23,6 +24,7 @@ class TrendLineChart extends StatefulWidget {
     this.selectedCaliber,
     this.selectedTestType,
     this.currentModule = 'Daily Test',
+    this.extraAction,
   }) : super(key: key);
 
   @override
@@ -686,145 +688,127 @@ class _TrendLineChartState extends State<TrendLineChart> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // ─── Header & Description ────────────────────────────────────
-        Row(
-          children: [
-            const Icon(Icons.analytics_outlined, color: Color(0xFF06B6D4), size: 20.0),
-            const SizedBox(width: 8.0),
-            Expanded(
-              child: Text(
-                _isDailyTest
-                    ? 'Hopper Statistical Trend Analysis (SPC Matrix)'
-                    : 'Lot Statistical Trend Analysis (SPC Matrix)',
-                style: const TextStyle(
-                  fontSize: 15.0,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                  letterSpacing: 0.3,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: 8.0),
-            ElevatedButton.icon(
-              onPressed: totalEvaluatedGroups == 0 ? null : () => _exportTrendReport(),
-              icon: const Icon(Icons.print_outlined, size: 15.0),
-              label: const Text('Export Trend Report', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0284C7),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
-              ),
-            ),
-            const SizedBox(width: 8.0),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
-              decoration: BoxDecoration(
-                color: const Color(0xFF06B6D4).withOpacity(0.12),
-                borderRadius: BorderRadius.circular(6.0),
-                border: Border.all(color: const Color(0xFF06B6D4).withOpacity(0.3)),
-              ),
-              child: Text(
-                '${_selectedTests.length} Tests | $totalEvaluatedGroups ${_isDailyTest ? "Hoppers" : "Lots"}',
-                style: const TextStyle(color: Color(0xFF06B6D4), fontSize: 11.0, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4.0),
-        Text(
-          _isDailyTest
-              ? 'Statistical process control chart displaying Min, Max, Mean, and SD readings from each hopper across up to 4 tests simultaneously.'
-              : 'Statistical process control chart displaying Min, Max, Mean, and SD readings from each lot across up to 4 tests simultaneously.',
-          style: const TextStyle(fontSize: 11.5, color: Color(0xFF8E96A3)),
-        ),
-        const SizedBox(height: 12.0),
-
-        // ─── Filter row (Caliber, Group By & Temperature) ────────
+        // ─── Ultra-Compact Row 1: Title, Group By, Temp Pills, Metric Toggles & Actions ─
         Wrap(
-          spacing: 12.0,
-          runSpacing: 10.0,
+          spacing: 8.0,
+          runSpacing: 6.0,
           crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
           children: [
-            _buildDropdown(
-              label: 'CALIBER SPECIFICATION',
-              value: _selectedCaliber,
-              items: calibers,
-              onChanged: (v) => setState(() => _selectedCaliber = v!),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 3.5,
+                  height: 16.0,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0284C7),
+                    borderRadius: BorderRadius.circular(2.0),
+                  ),
+                ),
+                const SizedBox(width: 7.0),
+                Text(
+                  _isDailyTest ? 'SPC Matrix' : 'Lot SPC Matrix',
+                  style: const TextStyle(
+                    fontSize: 14.0,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(width: 7.0),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 2.5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE0F2FE),
+                    borderRadius: BorderRadius.circular(14.0),
+                    border: Border.all(color: const Color(0xFFBAE6FD)),
+                  ),
+                  child: Text(
+                    '${_selectedTests.length} Tests • $totalEvaluatedGroups ${_isDailyTest ? "Hoppers" : "Lots"}',
+                    style: const TextStyle(color: Color(0xFF0369A1), fontSize: 10.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
             ),
+            // Inline Compact Controls: Group By + Temp Pills + Metric Pills
             _buildDropdown(
-              label: 'GROUP READINGS BY',
+              label: '',
               value: _groupByOptions.contains(_selectedGroupBy) ? _selectedGroupBy : _groupByOptions.first,
               items: _groupByOptions,
               onChanged: (v) => setState(() => _selectedGroupBy = v!),
             ),
-            // Temperature Filter (Default 21 °C with instant toggle pills)
-            _buildDropdown(
-              label: 'TEMPERATURE',
-              value: _selectedTemp,
-              items: _tempOptions,
-              onChanged: (v) => setState(() => _selectedTemp = v!),
-            ),
-            // Temperature Quick Pills
-            Padding(
-              padding: const EdgeInsets.only(top: 14.0),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: _tempOptions.map((temp) {
-                  final isSel = _selectedTemp == temp;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 5.0),
-                    child: InkWell(
-                      onTap: () => setState(() => _selectedTemp = temp),
-                      borderRadius: BorderRadius.circular(6.0),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-                        decoration: BoxDecoration(
-                          color: isSel ? const Color(0xFF0284C7).withOpacity(0.3) : const Color(0xFF0F172A),
-                          borderRadius: BorderRadius.circular(6.0),
-                          border: Border.all(
-                            color: isSel ? const Color(0xFF38BDF8) : const Color(0xFF334155),
-                            width: isSel ? 1.5 : 1.0,
-                          ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: _tempOptions.map((temp) {
+                final isSel = _selectedTemp == temp;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 4.0),
+                  child: InkWell(
+                    onTap: () => setState(() => _selectedTemp = temp),
+                    borderRadius: BorderRadius.circular(6.0),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 4.0),
+                      decoration: BoxDecoration(
+                        color: isSel ? const Color(0xFF0284C7) : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(6.0),
+                        border: Border.all(
+                          color: isSel ? const Color(0xFF0284C7) : const Color(0xFFCBD5E1),
                         ),
-                        child: Text(
-                          temp,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
-                            color: isSel ? const Color(0xFF38BDF8) : const Color(0xFF94A3B8),
-                          ),
+                      ),
+                      child: Text(
+                        temp == 'All Temps' ? 'All' : temp,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: isSel ? Colors.white : const Color(0xFF475569),
                         ),
                       ),
                     ),
-                  );
-                }).toList(),
-              ),
+                  ),
+                );
+              }).toList(),
             ),
-            // Metric toggle pills
-            Padding(
-              padding: const EdgeInsets.only(top: 14.0),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildMetricChip('Mean', _showMean, const Color(0xFF06B6D4), () => setState(() => _showMean = !_showMean)),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildMetricChip('Mean', _showMean, const Color(0xFF0284C7), () => setState(() => _showMean = !_showMean)),
+                const SizedBox(width: 4.0),
+                _buildMetricChip('Max', _showMax, const Color(0xFFD97706), () => setState(() => _showMax = !_showMax)),
+                const SizedBox(width: 4.0),
+                _buildMetricChip('Min', _showMin, const Color(0xFF059669), () => setState(() => _showMin = !_showMin)),
+                const SizedBox(width: 4.0),
+                _buildMetricChip('SD', _showSD, const Color(0xFF9333EA), () => setState(() => _showSD = !_showSD)),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ElevatedButton.icon(
+                  onPressed: totalEvaluatedGroups == 0 ? null : () => _exportTrendReport(),
+                  icon: const Icon(Icons.print_outlined, size: 13.5),
+                  label: const Text('Export', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11.0)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0284C7),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size(0, 28.0),
+                    padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 5.0),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
+                  ),
+                ),
+                if (widget.extraAction != null) ...[
                   const SizedBox(width: 6.0),
-                  _buildMetricChip('Max', _showMax, const Color(0xFFF59E0B), () => setState(() => _showMax = !_showMax)),
-                  const SizedBox(width: 6.0),
-                  _buildMetricChip('Min', _showMin, const Color(0xFF10B981), () => setState(() => _showMin = !_showMin)),
-                  const SizedBox(width: 6.0),
-                  _buildMetricChip('SD', _showSD, const Color(0xFFA855F7), () => setState(() => _showSD = !_showSD)),
+                  widget.extraAction!,
                 ],
-              ),
+              ],
             ),
           ],
         ),
-        const SizedBox(height: 8.0),
+        const SizedBox(height: 6.0),
 
-        // ─── Test Selection Chips (Choose up to 4 tests) ───────────────
+        // ─── Ultra-Compact Row 2: Single-Line Test Selector Strip (up to 4 tests) ─
         _buildTestSelectorChips(),
-        const SizedBox(height: 10.0),
+        const SizedBox(height: 8.0),
 
         // ─── Chart area: 1 chart per selected test (Up to 4) ───────────
         Expanded(
@@ -832,19 +816,17 @@ class _TrendLineChartState extends State<TrendLineChart> {
         ),
 
         // ─── Bottom Legend ────────────────────────────────────────────
-        const SizedBox(height: 8.0),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        const SizedBox(height: 6.0),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 14.0,
+          runSpacing: 4.0,
           children: [
-            _buildLegendItem('Mean Reading (x̄)', const Color(0xFF06B6D4)),
-            const SizedBox(width: 16.0),
-            _buildLegendItem('Max Reading', const Color(0xFFF59E0B)),
-            const SizedBox(width: 16.0),
-            _buildLegendItem('Min Reading', const Color(0xFF10B981)),
-            const SizedBox(width: 16.0),
-            _buildLegendItem('Std Deviation (SD)', const Color(0xFFA855F7)),
-            const SizedBox(width: 16.0),
-            _buildLegendItem('Control Limits (UCL/LCL)', const Color(0xFFEF4444)),
+            _buildLegendItem('Mean (x̄)', const Color(0xFF0284C7)),
+            _buildLegendItem('Max', const Color(0xFFD97706)),
+            _buildLegendItem('Min', const Color(0xFF059669)),
+            _buildLegendItem('SD', const Color(0xFF9333EA)),
+            _buildLegendItem('Control Limits (UCL/LCL)', const Color(0xFFDC2626)),
           ],
         ),
       ],
@@ -854,88 +836,84 @@ class _TrendLineChartState extends State<TrendLineChart> {
   Widget _buildTestSelectorChips() {
     final available = _availableTests;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 7.0),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 5.0),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
+        color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(8.0),
-        border: Border.all(color: const Color(0xFF1E293B)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.touch_app_rounded, size: 13.0, color: Color(0xFF38BDF8)),
-              const SizedBox(width: 6.0),
-              Text(
-                'CHOOSE TESTS FOR SPC MATRIX (${_selectedTests.length}/4 CHOSEN - 1 CHART FOR ONE TEST ONLY):',
-                style: const TextStyle(
-                  fontSize: 10.0,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF94A3B8),
-                  letterSpacing: 0.5,
-                ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'TESTS (${_selectedTests.length}/4):',
+              style: const TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF64748B),
+                letterSpacing: 0.4,
               ),
-            ],
-          ),
-          const SizedBox(height: 6.0),
-          Wrap(
-            spacing: 6.0,
-            runSpacing: 6.0,
-            children: available.map((test) {
+            ),
+            const SizedBox(width: 7.0),
+            ...available.map((test) {
               final isSelected = _selectedTests.contains(test);
-              return InkWell(
-                onTap: () {
-                  setState(() {
-                    if (isSelected) {
-                      if (_selectedTests.length > 1) {
-                        _selectedTests.remove(test);
-                      }
-                    } else {
-                      if (_selectedTests.length < 4) {
-                        _selectedTests.add(test);
+              return Padding(
+                padding: const EdgeInsets.only(right: 5.0),
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      if (isSelected) {
+                        if (_selectedTests.length > 1) {
+                          _selectedTests.remove(test);
+                        }
                       } else {
-                        _selectedTests.removeLast();
-                        _selectedTests.add(test);
+                        if (_selectedTests.length < 4) {
+                          _selectedTests.add(test);
+                        } else {
+                          _selectedTests.removeLast();
+                          _selectedTests.add(test);
+                        }
                       }
-                    }
-                  });
-                },
-                borderRadius: BorderRadius.circular(6.0),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 4.5),
-                  decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFF0284C7).withOpacity(0.25) : const Color(0xFF1E293B),
-                    borderRadius: BorderRadius.circular(6.0),
-                    border: Border.all(
-                      color: isSelected ? const Color(0xFF38BDF8) : const Color(0xFF334155),
-                      width: isSelected ? 1.5 : 1.0,
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(6.0),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.5),
+                    decoration: BoxDecoration(
+                      color: isSelected ? const Color(0xFF0284C7) : Colors.white,
+                      borderRadius: BorderRadius.circular(6.0),
+                      border: Border.all(
+                        color: isSelected ? const Color(0xFF0284C7) : const Color(0xFFCBD5E1),
+                      ),
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        isSelected ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
-                        size: 13.0,
-                        color: isSelected ? const Color(0xFF38BDF8) : const Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 5.0),
-                      Text(
-                        test,
-                        style: TextStyle(
-                          fontSize: 11.0,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                          color: isSelected ? Colors.white : const Color(0xFFCBD5E1),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isSelected ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
+                          size: 12.0,
+                          color: isSelected ? Colors.white : const Color(0xFF64748B),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 4.5),
+                        Text(
+                          test,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                            color: isSelected ? Colors.white : const Color(0xFF334155),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
-            }).toList(),
-          ),
-        ],
+            }),
+          ],
+        ),
       ),
     );
   }
@@ -1443,33 +1421,33 @@ class _TrendLineChartState extends State<TrendLineChart> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(6.0),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+        padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 4.0),
         decoration: BoxDecoration(
-          color: isSelected ? color.withOpacity(0.2) : Colors.white.withOpacity(0.04),
+          color: isSelected ? color.withValues(alpha: 0.12) : const Color(0xFFF8FAFC),
           borderRadius: BorderRadius.circular(6.0),
           border: Border.all(
-            color: isSelected ? color : Colors.white.withOpacity(0.1),
-            width: isSelected ? 1.5 : 1.0,
+            color: isSelected ? color : const Color(0xFFCBD5E1),
+            width: isSelected ? 1.3 : 1.0,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 7.0,
-              height: 7.0,
+              width: 6.5,
+              height: 6.5,
               decoration: BoxDecoration(
-                color: isSelected ? color : const Color(0xFF64748B),
+                color: isSelected ? color : const Color(0xFF94A3B8),
                 shape: BoxShape.circle,
               ),
             ),
-            const SizedBox(width: 5.0),
+            const SizedBox(width: 4.5),
             Text(
               label,
               style: TextStyle(
-                color: isSelected ? Colors.white : const Color(0xFF8E96A3),
-                fontSize: 11.0,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                color: isSelected ? color : const Color(0xFF64748B),
+                fontSize: 10.5,
+                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
               ),
             ),
           ],
@@ -1483,17 +1461,17 @@ class _TrendLineChartState extends State<TrendLineChart> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 12.0,
+          width: 11.0,
           height: 3.0,
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(1.5),
           ),
         ),
-        const SizedBox(width: 5.0),
+        const SizedBox(width: 4.5),
         Text(
           label,
-          style: const TextStyle(color: Color(0xFF8E96A3), fontSize: 10.5, fontWeight: FontWeight.w500),
+          style: const TextStyle(color: Color(0xFF475569), fontSize: 10.5, fontWeight: FontWeight.w600),
         ),
       ],
     );
@@ -1510,28 +1488,32 @@ class _TrendLineChartState extends State<TrendLineChart> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: Color(0xFF8E96A3),
-            fontSize: 9.5,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.5,
+        if (label.isNotEmpty) ...[
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF64748B),
+              fontSize: 9.0,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4,
+            ),
           ),
-        ),
-        const SizedBox(height: 4.0),
+          const SizedBox(height: 3.0),
+        ],
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 2.0),
+          height: 28.0,
+          padding: const EdgeInsets.symmetric(horizontal: 8.0),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.03),
-            borderRadius: BorderRadius.circular(7.0),
-            border: Border.all(color: Colors.white.withOpacity(0.07)),
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(6.0),
+            border: Border.all(color: const Color(0xFFCBD5E1)),
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
               value: safeValue,
-              dropdownColor: const Color(0xFF344D6E),
-              style: const TextStyle(color: Colors.white, fontSize: 12.5),
+              dropdownColor: Colors.white,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 15.0, color: Color(0xFF475569)),
+              style: const TextStyle(color: Color(0xFF0F172A), fontSize: 11.0, fontWeight: FontWeight.w700),
               isDense: true,
               items: items
                   .map((i) => DropdownMenuItem<String>(

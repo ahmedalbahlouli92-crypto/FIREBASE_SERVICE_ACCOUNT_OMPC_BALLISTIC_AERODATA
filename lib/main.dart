@@ -154,10 +154,10 @@ class OmpcBallisticAeroDataApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFC4D6EC),
-        primaryColor: const Color(0xFF4D99DB),
+        scaffoldBackgroundColor: const Color(0xFFF4F7FB),
+        primaryColor: const Color(0xFF0284C7),
         cardColor: Colors.white,
-        canvasColor: const Color(0xFFC4D6EC),
+        canvasColor: const Color(0xFFF4F7FB),
         dialogBackgroundColor: Colors.white,
         fontFamily: 'Outfit',
         colorScheme: const ColorScheme.light(
@@ -12389,7 +12389,7 @@ class _MainShellState extends State<MainShell> {
                         children: [
                           const Expanded(
                             child: Text(
-                              'v1.9.6',
+                              'v2.0.14',
                               style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11.0),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -12426,9 +12426,14 @@ class _MainShellState extends State<MainShell> {
                 // ACTIVE SCREEN PANEL (Full width when sidebar auto-hides)
                 Expanded(
                   child: Container(
-                    color: const Color(0xFFC4D6EC),
+                    color: const Color(0xFFF4F7FB),
                     child: Padding(
-                      padding: EdgeInsets.all(isNarrowDesktop ? 12.0 : 28.0),
+                      padding: EdgeInsets.fromLTRB(
+                        isNarrowDesktop ? 10.0 : 18.0,
+                        isNarrowDesktop ? 10.0 : 14.0,
+                        isNarrowDesktop ? 10.0 : 18.0,
+                        isNarrowDesktop ? 10.0 : 14.0,
+                      ),
                       child: mainContent,
                     ),
                   ),
@@ -12713,15 +12718,15 @@ class _MainShellState extends State<MainShell> {
         final bool showClock = barConstraints.maxWidth >= 750;
 
         return Container(
-          margin: const EdgeInsets.only(bottom: 24.0),
+          margin: const EdgeInsets.only(bottom: 12.0),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(12.0),
-            border: Border.all(color: const Color(0xFFB8CEE5)),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x0A1E3A8A),
-                blurRadius: 14.0,
+                color: Color(0x080F172A),
+                blurRadius: 12.0,
                 offset: Offset(0, 3),
               ),
             ],

@@ -10,6 +10,7 @@ import '../services/report_helper.dart';
 import '../services/report_generator.dart';
 import '../services/ai_analysis_service.dart';
 import '../services/epvat_formula_helper.dart';
+import '../widgets/inspection_analytics_panel.dart';
 import 'entry_tab.dart';
 
 class HistoryTab extends StatefulWidget {
@@ -68,6 +69,7 @@ class _HistoryTabState extends State<HistoryTab> {
   String _yearFilter = DateTime.now().year.toString();
   String _sortByFilter = 'Date of Inspection';
   int _lotAcceptanceTab = 0; // 0 = Lots Under Process, 1 = Completed Lots
+  bool _showAnalyticsPanel = false;
 
   static const List<String> _majorCalibers = ['5.56', '5.45', '7.62', '9mm'];
 
@@ -3767,9 +3769,31 @@ class _HistoryTabState extends State<HistoryTab> {
     final int completedLotsCount = completedLotKeys.length;
     final int underProcessLotsCount = underProcessLotKeys.length;
 
-    // Apply filters
+    // Scope for interactive test-type breakdown pills (all filters except _testNameFilter)
     final query = _searchController.text.toLowerCase().trim();
-    final filtered = yearScopedRecords.where((r) {
+    final testTypeScopeRecords = yearScopedRecords.where((r) {
+      if (isLotAcceptance) {
+        final bool isDone = _isLotCompleted(r.caliber, r.lotNo);
+        if (_lotAcceptanceTab == 0 && isDone) return false;
+        if (_lotAcceptanceTab == 1 && !isDone) return false;
+      }
+      final matchesSearch = r.operators.toLowerCase().contains(query) ||
+          r.lotNo.toLowerCase().contains(query) ||
+          (!isLotAcceptance && r.hopperNo.toLowerCase().contains(query)) ||
+          r.boxNo.toLowerCase().contains(query) ||
+          r.notes.toLowerCase().contains(query);
+      final matchesCaliber = _caliberFilter == 'All' ||
+          r.caliber == _caliberFilter ||
+          _getMajorCaliber(r.caliber) == _caliberFilter ||
+          ReportGenerator.isSameCaliberGroup(r.caliber, _caliberFilter);
+      final matchesStatus = _statusFilter == 'All' || r.status.trim().toLowerCase() == _statusFilter.trim().toLowerCase();
+      final matchesLot = !isLotAcceptance || _lotFilter == 'All' || r.lotNo.trim() == _lotFilter;
+      final matchesHopper = isLotAcceptance || _hopperFilter == 'All' || r.hopperNo.trim() == _hopperFilter;
+      return matchesSearch && matchesCaliber && matchesStatus && matchesLot && matchesHopper;
+    }).toList();
+
+    // Apply filters
+    final filtered = testTypeScopeRecords.where((r) {
       if (isLotAcceptance) {
         final bool isDone = _isLotCompleted(r.caliber, r.lotNo);
         if (_lotAcceptanceTab == 0 && isDone) return false;
@@ -3848,87 +3872,238 @@ class _HistoryTabState extends State<HistoryTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Header with responsive LayoutBuilder
+        // Compact Combined Header + Inline Workflow Switcher + Actions
         LayoutBuilder(
           builder: (context, constraints) {
-            final isNarrow = constraints.maxWidth < 850;
-            final titleColumn = Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            final isNarrow = constraints.maxWidth < 1020;
+
+            final titleGroup = Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  isLotAcceptance ? 'Lot Acceptance Inspection Logs' : 'Daily Inspection Logs',
-                  style: const TextStyle(
-                    fontSize: 26.0,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
-                    letterSpacing: -0.5,
+                Container(
+                  padding: const EdgeInsets.all(7.0),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF0284C7), Color(0xFF0EA5E9)],
+                    ),
+                    borderRadius: BorderRadius.circular(9.0),
                   ),
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
+                  child: const Icon(Icons.fact_check_rounded, color: Colors.white, size: 17.0),
                 ),
-                const SizedBox(height: 4.0),
-                Text(
-                  isLotAcceptance
-                      ? (_lotAcceptanceTab == 0
-                          ? 'Review lots under process, verify performed tests, and certify completion'
-                          : 'Archive of fully inspected and certified lots with complete dossiers')
-                      : 'Complete catalog of ballistic trials logged today',
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    color: Color(0xFF475569),
+                const SizedBox(width: 10.0),
+                Flexible(
+                  child: Text(
+                    isLotAcceptance
+                        ? 'Lot Acceptance Logs'
+                        : (widget.currentModule == 'Component Test'
+                            ? 'Component Logs'
+                            : 'Daily Inspection Logs'),
+                    style: const TextStyle(
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                      letterSpacing: -0.3,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
                   ),
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
+                ),
+                const SizedBox(width: 8.0),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE0F2FE),
+                    borderRadius: BorderRadius.circular(16.0),
+                    border: Border.all(color: const Color(0xFFBAE6FD)),
+                  ),
+                  child: Text(
+                    '${displayRecords.length} • ${_yearFilter == 'All' ? 'All' : _yearFilter}',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0369A1),
+                    ),
+                  ),
                 ),
               ],
             );
 
+            final Widget? workflowPill = isLotAcceptance
+                ? Container(
+                    padding: const EdgeInsets.all(3.0),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8EFF7),
+                      borderRadius: BorderRadius.circular(10.0),
+                      border: Border.all(color: const Color(0xFFD6E2F0)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        InkWell(
+                          onTap: () => setState(() => _lotAcceptanceTab = 0),
+                          borderRadius: BorderRadius.circular(7.0),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 150),
+                            padding: const EdgeInsets.symmetric(horizontal: 11.0, vertical: 5.5),
+                            decoration: BoxDecoration(
+                              color: _lotAcceptanceTab == 0 ? Colors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(7.0),
+                              boxShadow: _lotAcceptanceTab == 0
+                                  ? const [BoxShadow(color: Color(0x140F172A), blurRadius: 5, offset: Offset(0, 1))]
+                                  : null,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.pending_actions_rounded,
+                                  size: 14.5,
+                                  color: _lotAcceptanceTab == 0 ? const Color(0xFF0284C7) : const Color(0xFF64748B),
+                                ),
+                                const SizedBox(width: 5.0),
+                                Text(
+                                  'Under Process',
+                                  style: TextStyle(
+                                    color: _lotAcceptanceTab == 0 ? const Color(0xFF0F172A) : const Color(0xFF475569),
+                                    fontWeight: _lotAcceptanceTab == 0 ? FontWeight.w800 : FontWeight.w600,
+                                    fontSize: 12.0,
+                                  ),
+                                ),
+                                const SizedBox(width: 5.0),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 1.0),
+                                  decoration: BoxDecoration(
+                                    color: _lotAcceptanceTab == 0 ? const Color(0xFFE0F2FE) : const Color(0xFFDCE6F2),
+                                    borderRadius: BorderRadius.circular(10.0),
+                                  ),
+                                  child: Text(
+                                    '$underProcessLotsCount',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: _lotAcceptanceTab == 0 ? const Color(0xFF0369A1) : const Color(0xFF475569),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 3.0),
+                        InkWell(
+                          onTap: () => setState(() => _lotAcceptanceTab = 1),
+                          borderRadius: BorderRadius.circular(7.0),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 150),
+                            padding: const EdgeInsets.symmetric(horizontal: 11.0, vertical: 5.5),
+                            decoration: BoxDecoration(
+                              color: _lotAcceptanceTab == 1 ? Colors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(7.0),
+                              boxShadow: _lotAcceptanceTab == 1
+                                  ? const [BoxShadow(color: Color(0x140F172A), blurRadius: 5, offset: Offset(0, 1))]
+                                  : null,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.verified_rounded,
+                                  size: 14.5,
+                                  color: _lotAcceptanceTab == 1 ? const Color(0xFF059669) : const Color(0xFF64748B),
+                                ),
+                                const SizedBox(width: 5.0),
+                                Text(
+                                  'Completed Lots',
+                                  style: TextStyle(
+                                    color: _lotAcceptanceTab == 1 ? const Color(0xFF0F172A) : const Color(0xFF475569),
+                                    fontWeight: _lotAcceptanceTab == 1 ? FontWeight.w800 : FontWeight.w600,
+                                    fontSize: 12.0,
+                                  ),
+                                ),
+                                const SizedBox(width: 5.0),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 1.0),
+                                  decoration: BoxDecoration(
+                                    color: _lotAcceptanceTab == 1 ? const Color(0xFFECFDF5) : const Color(0xFFDCE6F2),
+                                    borderRadius: BorderRadius.circular(10.0),
+                                  ),
+                                  child: Text(
+                                    '$completedLotsCount',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: _lotAcceptanceTab == 1 ? const Color(0xFF059669) : const Color(0xFF475569),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : null;
+
             final buttonsWrap = Wrap(
-              spacing: 12.0,
-              runSpacing: 8.0,
+              spacing: 8.0,
+              runSpacing: 6.0,
               alignment: WrapAlignment.end,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (isDesktop && widget.isAdmin)
-                  ElevatedButton.icon(
+                  OutlinedButton.icon(
                     onPressed: widget.onOpenFolder,
-                    icon: const Icon(Icons.folder_open, size: 16.0),
-                    label: const Text('Open Logs Folder'),
-                    style: ElevatedButton.styleFrom(
+                    icon: const Icon(Icons.folder_open, size: 14.5),
+                    label: const Text('Folder', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    style: OutlinedButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: const Color(0xFF0F172A),
-                      side: const BorderSide(color: Color(0xFFB8CEE5)),
+                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
+                      minimumSize: const Size(0, 32.0),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
                     ),
                   ),
                 ElevatedButton.icon(
                   onPressed: () => _showReportGenerationDialog(displayRecords),
-                  icon: const Icon(Icons.picture_as_pdf, size: 16.0),
-                  label: const Text('Generate Report'),
+                  icon: const Icon(Icons.picture_as_pdf, size: 14.5),
+                  label: const Text('Generate Report', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0EA5E9),
                     foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 11.0, vertical: 6.0),
+                    minimumSize: const Size(0, 32.0),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
                   ),
                 ),
                 ElevatedButton.icon(
                   onPressed: () => _copyCsvToClipboard(filtered),
-                  icon: const Icon(Icons.copy_all, size: 16.0),
-                  label: const Text('Copy CSV'),
+                  icon: const Icon(Icons.copy_all, size: 14.5),
+                  label: const Text('Copy CSV', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0284C7),
                     foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 11.0, vertical: 6.0),
+                    minimumSize: const Size(0, 32.0),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
                   ),
                 ),
                 if (widget.currentModule == 'Daily Test' && widget.isAdmin && widget.onClearDailyTestLogs != null)
                   ElevatedButton.icon(
                     onPressed: widget.onClearDailyTestLogs,
-                    icon: const Icon(Icons.delete_sweep, size: 16.0),
-                    label: const Text('Clear Inspection Log'),
+                    icon: const Icon(Icons.delete_sweep, size: 14.5),
+                    label: const Text('Clear Log', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFEF4444),
                       foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
+                      minimumSize: const Size(0, 32.0),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
                     ),
                   ),
@@ -3939,104 +4114,64 @@ class _HistoryTabState extends State<HistoryTab> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  titleColumn,
-                  const SizedBox(height: 12.0),
-                  buttonsWrap,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(child: titleGroup),
+                      const SizedBox(width: 8.0),
+                      buttonsWrap,
+                    ],
+                  ),
+                  if (workflowPill != null) ...[
+                    const SizedBox(height: 8.0),
+                    workflowPill,
+                  ],
                 ],
               );
             }
 
             return Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(child: titleColumn),
-                const SizedBox(width: 16.0),
+                Flexible(child: titleGroup),
+                if (workflowPill != null) ...[
+                  const SizedBox(width: 12.0),
+                  workflowPill,
+                ],
+                const SizedBox(width: 12.0),
                 buttonsWrap,
               ],
             );
           },
         ),
-        const SizedBox(height: 16.0),
+        const SizedBox(height: 8.0),
 
-        // Lot Acceptance Two-Part Workflow Segmented Control (Instruction 3)
-        if (isLotAcceptance) ...[
-          Container(
-            padding: const EdgeInsets.all(4.0),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE2E8F0),
-              borderRadius: BorderRadius.circular(10.0),
-              border: Border.all(color: const Color(0xFFCBD5E1)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () => setState(() => _lotAcceptanceTab = 0),
-                    borderRadius: BorderRadius.circular(8.0),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10.0),
-                      decoration: BoxDecoration(
-                        color: _lotAcceptanceTab == 0 ? const Color(0xFF0284C7) : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8.0),
-                        boxShadow: _lotAcceptanceTab == 0 ? [const BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))] : null,
-                      ),
-                      child: Center(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.pending_actions_rounded, size: 18.0, color: _lotAcceptanceTab == 0 ? Colors.white : const Color(0xFF475569)),
-                            const SizedBox(width: 8.0),
-                            Text(
-                              'Lots Under Process ($underProcessLotsCount Lots)',
-                              style: TextStyle(
-                                color: _lotAcceptanceTab == 0 ? Colors.white : const Color(0xFF475569),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6.0),
-                Expanded(
-                  child: InkWell(
-                    onTap: () => setState(() => _lotAcceptanceTab = 1),
-                    borderRadius: BorderRadius.circular(8.0),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10.0),
-                      decoration: BoxDecoration(
-                        color: _lotAcceptanceTab == 1 ? const Color(0xFF10B981) : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8.0),
-                        boxShadow: _lotAcceptanceTab == 1 ? [const BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))] : null,
-                      ),
-                      child: Center(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.verified_rounded, size: 18.0, color: _lotAcceptanceTab == 1 ? Colors.white : const Color(0xFF475569)),
-                            const SizedBox(width: 8.0),
-                            Text(
-                              'Completed Lots ($completedLotsCount Lots)',
-                              style: TextStyle(
-                                color: _lotAcceptanceTab == 1 ? Colors.white : const Color(0xFF475569),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16.0),
-        ],
+        // Live Inspection Analytics Summary & Interactive Test-Type Breakdown
+        InspectionAnalyticsPanel(
+          records: displayRecords,
+          testTypeScopeRecords: testTypeScopeRecords,
+          isLotAcceptance: isLotAcceptance,
+          underProcessLotsCount: underProcessLotsCount,
+          completedLotsCount: completedLotsCount,
+          activeTestNameFilter: _testNameFilter,
+          isExpanded: _showAnalyticsPanel,
+          onToggleExpanded: () => setState(() => _showAnalyticsPanel = !_showAnalyticsPanel),
+          onSelectTestType: (selectedType) {
+            setState(() {
+              if (selectedType == 'All') {
+                _testNameFilter = 'All';
+              } else {
+                final match = testNames.firstWhere(
+                  (t) => t.toLowerCase() == selectedType.toLowerCase(),
+                  orElse: () => 'All',
+                );
+                _testNameFilter = match;
+              }
+            });
+          },
+        ),
+        const SizedBox(height: 8.0),
 
         // Filters card
         Builder(
@@ -4057,14 +4192,15 @@ class _HistoryTabState extends State<HistoryTab> {
                   decoration: InputDecoration(
                     hintText: isLotAcceptance ? 'Type to filter by lot, inspector, notes...' : 'Type to filter logs...',
                     hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13.0),
-                    prefixIcon: const Icon(Icons.search, size: 18.0, color: Color(0xFF0284C7)),
+                    prefixIcon: const Icon(Icons.search, size: 16.0, color: Color(0xFF0284C7)),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 32.0, minHeight: 32.0),
                     isDense: true,
                     filled: true,
-                    fillColor: const Color(0xFFF1F6FB),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(6.0), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6.0), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6.0), borderSide: const BorderSide(color: Color(0xFF4D99DB), width: 1.5)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+                    fillColor: const Color(0xFFF8FAFC),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8.0), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8.0), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8.0), borderSide: const BorderSide(color: Color(0xFF0284C7), width: 1.5)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 7.0),
                   ),
                   onChanged: (val) => setState(() {}),
                 ),
@@ -4158,13 +4294,13 @@ class _HistoryTabState extends State<HistoryTab> {
             );
 
             return Container(
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(14.0),
-                border: Border.all(color: const Color(0xFFB8CEE5)),
+                borderRadius: BorderRadius.circular(11.0),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
                 boxShadow: const [
-                  BoxShadow(color: Color(0x0A1E3A8A), blurRadius: 14, offset: Offset(0, 3)),
+                  BoxShadow(color: Color(0x060F172A), blurRadius: 6, offset: Offset(0, 2)),
                 ],
               ),
               child: isSmallScreen
@@ -4220,7 +4356,7 @@ class _HistoryTabState extends State<HistoryTab> {
             );
           },
         ),
-        const SizedBox(height: 20.0),
+        const SizedBox(height: 10.0),
 
         // Logs table card (Full width to right side)
         Expanded(
@@ -4230,9 +4366,9 @@ class _HistoryTabState extends State<HistoryTab> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(14.0),
-              border: Border.all(color: const Color(0xFFB8CEE5)),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
               boxShadow: const [
-                BoxShadow(color: Color(0x0A1E3A8A), blurRadius: 14, offset: Offset(0, 3)),
+                BoxShadow(color: Color(0x070F172A), blurRadius: 10, offset: Offset(0, 3)),
               ],
             ),
             child: displayRecords.isEmpty
@@ -5386,20 +5522,21 @@ class _HistoryTabState extends State<HistoryTab> {
       style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.0, fontWeight: FontWeight.w500),
       dropdownColor: Colors.white,
       decoration: InputDecoration(
+        isDense: true,
         filled: true,
-        fillColor: const Color(0xFFF1F6FB),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
+        fillColor: const Color(0xFFF8FAFC),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6.0),
+          borderRadius: BorderRadius.circular(9.0),
           borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6.0),
+          borderRadius: BorderRadius.circular(9.0),
           borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6.0),
-          borderSide: const BorderSide(color: Color(0xFF4D99DB), width: 1.5),
+          borderRadius: BorderRadius.circular(9.0),
+          borderSide: const BorderSide(color: Color(0xFF0284C7), width: 1.5),
         ),
       ),
       items: items.map((String item) {

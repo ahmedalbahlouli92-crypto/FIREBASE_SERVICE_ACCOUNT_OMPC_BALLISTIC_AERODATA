@@ -5724,13 +5724,13 @@ class _EntryTabState extends State<EntryTab> {
 
     return SingleChildScrollView(
       controller: _scrollController,
-      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 2.0),
+      padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 4.0),
       child: Form(
         key: _formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Compact Header with Cancel Test Action Button
+            // Modern Executive Log Entry Header
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -5738,100 +5738,180 @@ class _EntryTabState extends State<EntryTab> {
                 Expanded(
                   child: Row(
                     children: [
-                      Text(
-                        '${widget.currentModule} Log Entry',
-                        style: const TextStyle(
-                          fontSize: 18.0,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
-                          letterSpacing: -0.3,
+                      Container(
+                        padding: const EdgeInsets.all(10.0),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFF0284C7), Color(0xFF0EA5E9)],
+                          ),
+                          borderRadius: BorderRadius.circular(12.0),
+                          boxShadow: const [
+                            BoxShadow(color: Color(0x300284C7), blurRadius: 10.0, offset: Offset(0, 4)),
+                          ],
+                        ),
+                        child: const Icon(Icons.edit_note_rounded, color: Colors.white, size: 22.0),
+                      ),
+                      const SizedBox(width: 14.0),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 10.0,
+                              runSpacing: 4.0,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '${widget.currentModule} Log Entry',
+                                  style: const TextStyle(
+                                    fontSize: 21.0,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF0F172A),
+                                    letterSpacing: -0.4,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 3.0),
+                                  decoration: BoxDecoration(
+                                    color: _testName.isNotEmpty ? const Color(0xFFE0F2FE) : const Color(0xFFF1F5F9),
+                                    borderRadius: BorderRadius.circular(20.0),
+                                    border: Border.all(
+                                      color: _testName.isNotEmpty ? const Color(0xFFBAE6FD) : const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    _testName.isNotEmpty
+                                        ? (_caliber.isNotEmpty ? '$_testName • $_caliber' : _testName)
+                                        : 'Ready for new entry',
+                                    style: TextStyle(
+                                      fontSize: 11.0,
+                                      fontWeight: FontWeight.w700,
+                                      color: _testName.isNotEmpty ? const Color(0xFF0369A1) : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (!isCompact) ...[
+                              const SizedBox(height: 2.0),
+                              const Text(
+                                'Log ballistic trial measurements, auto-extract from PDF / Word / Images, and validate tolerances',
+                                style: TextStyle(
+                                  fontSize: 12.0,
+                                  color: Color(0xFF64748B),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                      if (!isCompact) ...[
-                        const SizedBox(width: 12.0),
-                        const Expanded(
-                          child: Text(
-                            'Log fresh ballistic trial, lot tolerances, and mechanical parameters',
-                            style: TextStyle(
-                              fontSize: 12.0,
-                              color: Color(0xFF475569),
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
                 const SizedBox(width: 12.0),
-                ElevatedButton.icon(
-                  onPressed: _showAutoExtractModal,
-                  icon: const Icon(Icons.auto_awesome, color: Colors.white, size: 15),
-                  label: const Text(
-                    'Auto-Extract Results (Upload/Paste)',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF6366F1),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    minimumSize: const Size(0, 32),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                  ),
-                ),
-                const SizedBox(width: 8.0),
-                OutlinedButton.icon(
-                  onPressed: _openReportWithoutSaving,
-                  icon: const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFF0284C7), size: 15),
-                  label: const Text(
-                    'Open Report Without Saving',
-                    style: TextStyle(color: Color(0xFF0284C7), fontWeight: FontWeight.bold, fontSize: 12),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFF0284C7), width: 1.0),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    minimumSize: const Size(0, 32),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                  ),
-                ),
-                const SizedBox(width: 8.0),
-                OutlinedButton.icon(
-                  onPressed: _confirmCancelTest,
-                  icon: const Icon(Icons.delete_sweep_outlined, color: Color(0xFFEF4444), size: 15),
-                  label: const Text(
-                    'Cancel Test',
-                    style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold, fontSize: 12),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFEF4444), width: 1.0),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    minimumSize: const Size(0, 32),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                  ),
+                Wrap(
+                  spacing: 8.0,
+                  runSpacing: 8.0,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: _showAutoExtractModal,
+                      icon: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 15.5),
+                      label: const Text(
+                        'Auto-Extract (PDF/Word/Img)',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.0),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF6366F1),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _openReportWithoutSaving,
+                      icon: const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFF0284C7), size: 15.5),
+                      label: const Text(
+                        'Preview Report',
+                        style: TextStyle(color: Color(0xFF0284C7), fontWeight: FontWeight.w700, fontSize: 12.0),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        side: const BorderSide(color: Color(0xFFBAE6FD), width: 1.2),
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _confirmCancelTest,
+                      icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626), size: 15.5),
+                      label: const Text(
+                        'Cancel Test',
+                        style: TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w700, fontSize: 12.0),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        side: BorderSide(color: const Color(0xFFEF4444).withValues(alpha: 0.35), width: 1.0),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 4.0),
+            const SizedBox(height: 14.0),
 
-            // Form container card
+            // Form container card (Crisp Executive Light)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
+              padding: const EdgeInsets.fromLTRB(18.0, 16.0, 18.0, 18.0),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(10.0),
-                border: Border.all(color: const Color(0xFFB8CEE5)),
+                borderRadius: BorderRadius.circular(16.0),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
                 boxShadow: const [
                   BoxShadow(
-                    color: Color(0x0A1E3A8A),
-                    blurRadius: 10.0,
-                    offset: Offset(0, 2),
+                    color: Color(0x080F172A),
+                    blurRadius: 14.0,
+                    offset: Offset(0, 4),
                   ),
                 ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Section 1 Header Banner
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10.0),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 3.5,
+                          height: 16.0,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0284C7),
+                            borderRadius: BorderRadius.circular(2.0),
+                          ),
+                        ),
+                        const SizedBox(width: 8.0),
+                        const Text(
+                          '1. Trial Identity & Specification',
+                          style: TextStyle(
+                            fontSize: 13.0,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                            letterSpacing: -0.1,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   // Auto-Save Status Banner
                   if (_autoSaveStatus.isNotEmpty) ...[
                     Container(
@@ -6011,27 +6091,81 @@ class _EntryTabState extends State<EntryTab> {
                   if (_testName.isEmpty) ...[
                     Container(
                       margin: const EdgeInsets.symmetric(vertical: 20.0),
-                      padding: const EdgeInsets.all(24.0),
+                      padding: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 32.0),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF0F9FF),
-                        borderRadius: BorderRadius.circular(10.0),
-                        border: Border.all(color: const Color(0xFFBAE6FD)),
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(14.0),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
                       child: Center(
                         child: Column(
-                          children: const [
-                            Icon(Icons.arrow_upward_rounded, color: Color(0xFF0284C7), size: 30.0),
-                            SizedBox(height: 10.0),
-                            Text(
-                              'Please select Caliber Specification and Test Name in the header above to begin test entry.',
-                              style: TextStyle(color: Color(0xFF0369A1), fontSize: 13.5, fontWeight: FontWeight.bold),
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(14.0),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE0F2FE),
+                                borderRadius: BorderRadius.circular(16.0),
+                              ),
+                              child: const Icon(Icons.science_outlined, color: Color(0xFF0284C7), size: 32.0),
+                            ),
+                            const SizedBox(height: 14.0),
+                            const Text(
+                              'Select Caliber Specification & Test Name Above',
+                              style: TextStyle(color: Color(0xFF0F172A), fontSize: 15.0, fontWeight: FontWeight.w800),
                               textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 5.0),
+                            const Text(
+                              'Choose a test type to load its dedicated ballistic parameters, or click Auto-Extract to import directly from PDF, Word, or Image reports.',
+                              style: TextStyle(color: Color(0xFF64748B), fontSize: 12.5, fontWeight: FontWeight.w500),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 14.0),
+                            ElevatedButton.icon(
+                              onPressed: _showAutoExtractModal,
+                              icon: const Icon(Icons.auto_awesome_rounded, size: 15.0, color: Colors.white),
+                              label: const Text('Auto-Extract From Report', style: TextStyle(fontSize: 12.0, fontWeight: FontWeight.w700)),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF6366F1),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 11.0),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9.0)),
+                              ),
                             ),
                           ],
                         ),
                       ),
                     ),
                   ] else ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10.0),
+                      child: Divider(height: 1.0, color: Color(0xFFE2E8F0)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10.0),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 3.5,
+                            height: 16.0,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF6366F1),
+                              borderRadius: BorderRadius.circular(2.0),
+                            ),
+                          ),
+                          const SizedBox(width: 8.0),
+                          Text(
+                            '2. $_testName — Parameters & Results',
+                            style: const TextStyle(
+                              fontSize: 13.0,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     // Function Test Specifications Sub-Card (Dynamic)
                     if (_testName == 'Function Test') ...[
                       _buildFunctionTestSpecsCard(),
@@ -7810,97 +7944,107 @@ class _EntryTabState extends State<EntryTab> {
                     ),
                   ],
 
-                  // Submit and Cancel action buttons
-                  Row(
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: _confirmCancelTest,
-                        icon: const Icon(Icons.delete_sweep_outlined, color: Color(0xFFEF4444), size: 16.0),
-                        label: const Text(
-                          'Cancel & Erase',
-                          style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold, fontSize: 12.5),
+                  // Modern Submit & Action Footer Bar
+                  Container(
+                    margin: const EdgeInsets.only(top: 12.0),
+                    padding: const EdgeInsets.only(top: 14.0),
+                    decoration: const BoxDecoration(
+                      border: Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1.0)),
+                    ),
+                    child: Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _confirmCancelTest,
+                          icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626), size: 16.5),
+                          label: const Text(
+                            'Cancel & Erase',
+                            style: TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w700, fontSize: 12.5),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            side: BorderSide(color: const Color(0xFFEF4444).withValues(alpha: 0.35), width: 1.0),
+                            padding: const EdgeInsets.symmetric(horizontal: 15.0, vertical: 12.0),
+                            minimumSize: const Size(0, 42.0),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.0)),
+                          ),
                         ),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Color(0xFFEF4444), width: 1.0),
-                          padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 8.0),
-                          minimumSize: const Size(0, 36.0),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
+                        const SizedBox(width: 10.0),
+                        OutlinedButton.icon(
+                          onPressed: _openReportWithoutSaving,
+                          icon: const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFF0284C7), size: 16.5),
+                          label: const Text(
+                            'Open Report Without Saving',
+                            style: TextStyle(color: Color(0xFF0284C7), fontWeight: FontWeight.w700, fontSize: 12.5),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: const Color(0xFFF0F9FF),
+                            side: const BorderSide(color: Color(0xFFBAE6FD), width: 1.2),
+                            padding: const EdgeInsets.symmetric(horizontal: 15.0, vertical: 12.0),
+                            minimumSize: const Size(0, 42.0),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.0)),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8.0),
-                      OutlinedButton.icon(
-                        onPressed: _openReportWithoutSaving,
-                        icon: const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFF38BDF8), size: 16.0),
-                        label: const Text(
-                          'Open Report Without Saving',
-                          style: TextStyle(color: Color(0xFF38BDF8), fontWeight: FontWeight.bold, fontSize: 12.5),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Color(0xFF38BDF8), width: 1.0),
-                          padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 8.0),
-                          minimumSize: const Size(0, 36.0),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
-                        ),
-                      ),
-                      const SizedBox(width: 12.0),
-                      Expanded(
-                        child: SizedBox(
-                          height: 36.0,
-                          child: ElevatedButton(
-                            onPressed: (_isSubmitting || (_testName == 'Extraction Force Test' && (_caliber.contains('M200') || _caliber.contains('M82')))) ? null : _submitForm,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.transparent,
-                              shadowColor: Colors.transparent,
-                              padding: EdgeInsets.zero,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8.0),
-                              ),
-                            ),
-                            child: Ink(
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [Color(0xFF6366F1), Color(0xFF06B6D4)],
-                                  begin: Alignment.centerLeft,
-                                  end: Alignment.centerRight,
+                        const SizedBox(width: 12.0),
+                        Expanded(
+                          child: SizedBox(
+                            height: 44.0,
+                            child: ElevatedButton(
+                              onPressed: (_isSubmitting || (_testName == 'Extraction Force Test' && (_caliber.contains('M200') || _caliber.contains('M82')))) ? null : _submitForm,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.transparent,
+                                shadowColor: Colors.transparent,
+                                padding: EdgeInsets.zero,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10.0),
                                 ),
-                                borderRadius: BorderRadius.circular(8.0),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: const Color(0xFF6366F1).withOpacity(0.35),
-                                    blurRadius: 15.0,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
                               ),
-                              child: Container(
-                                alignment: Alignment.center,
-                                child: _isSubmitting
-                                    ? const SizedBox(
-                                        width: 20.0,
-                                        height: 20.0,
-                                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.0),
-                                      )
-                                    : Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: const [
-                                          Text(
-                                            'Submit Ballistic Report',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 14.5,
+                              child: Ink(
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [Color(0xFF0284C7), Color(0xFF0EA5E9)],
+                                    begin: Alignment.centerLeft,
+                                    end: Alignment.centerRight,
+                                  ),
+                                  borderRadius: BorderRadius.circular(10.0),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(0xFF0284C7).withValues(alpha: 0.30),
+                                      blurRadius: 12.0,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Container(
+                                  alignment: Alignment.center,
+                                  child: _isSubmitting
+                                      ? const SizedBox(
+                                          width: 20.0,
+                                          height: 20.0,
+                                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.0),
+                                        )
+                                      : const Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 18.5),
+                                            SizedBox(width: 8.0),
+                                            Text(
+                                              'Submit Ballistic Report',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 14.0,
+                                                letterSpacing: 0.2,
+                                              ),
                                             ),
-                                          ),
-                                          SizedBox(width: 8.0),
-                                          Icon(Icons.check, color: Colors.white, size: 18.0),
-                                        ],
-                                      ),
+                                          ],
+                                        ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
                 ],
@@ -9824,29 +9968,29 @@ class _EntryTabState extends State<EntryTab> {
       readOnly: readOnly,
       onChanged: onChanged,
       style: TextStyle(
-        color: readOnly ? const Color(0xFF475569) : const Color(0xFF0C2A4D),
-        fontSize: 13.5,
-        fontWeight: FontWeight.w500,
+        color: readOnly ? const Color(0xFF475569) : const Color(0xFF0F172A),
+        fontSize: 13.0,
+        fontWeight: FontWeight.w600,
       ),
       validator: validator,
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: Color(0xFF6495BF), fontSize: 12.0),
+        hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12.0, fontWeight: FontWeight.w400),
         filled: true,
         isDense: true,
-        fillColor: readOnly ? const Color(0xFFC8E3F5) : const Color(0xFFE0F2FE),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 7.0),
+        fillColor: readOnly ? const Color(0xFFF1F5F9) : const Color(0xFFF8FAFC),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 11.0, vertical: 9.0),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6.0),
-          borderSide: const BorderSide(color: Color(0xFF7DD3FC)),
+          borderRadius: BorderRadius.circular(8.0),
+          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6.0),
-          borderSide: const BorderSide(color: Color(0xFF7DD3FC)),
+          borderRadius: BorderRadius.circular(8.0),
+          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6.0),
-          borderSide: const BorderSide(color: Color(0xFF31B9F6), width: 1.5),
+          borderRadius: BorderRadius.circular(8.0),
+          borderSide: const BorderSide(color: Color(0xFF0284C7), width: 1.6),
         ),
       ),
     );
@@ -9869,32 +10013,32 @@ class _EntryTabState extends State<EntryTab> {
       focusNode: focusNode,
       isExpanded: true,
       onChanged: onChanged,
-      hint: hintText != null ? Text(hintText, style: const TextStyle(color: Color(0xFF6495BF), fontSize: 12.0)) : null,
-      style: const TextStyle(color: Color(0xFF0C2A4D), fontSize: 12.5, fontWeight: FontWeight.w500),
-      dropdownColor: const Color(0xFFE0F2FE),
-      icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF31B9F6), size: 20.0),
+      hint: hintText != null ? Text(hintText, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12.0)) : null,
+      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 12.5, fontWeight: FontWeight.w600),
+      dropdownColor: Colors.white,
+      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF475569), size: 19.0),
       decoration: InputDecoration(
         filled: true,
         isDense: true,
-        fillColor: const Color(0xFFE0F2FE),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 7.0),
+        fillColor: const Color(0xFFF8FAFC),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 11.0, vertical: 8.5),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6.0),
-          borderSide: const BorderSide(color: Color(0xFF7DD3FC)),
+          borderRadius: BorderRadius.circular(8.0),
+          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6.0),
-          borderSide: const BorderSide(color: Color(0xFF7DD3FC)),
+          borderRadius: BorderRadius.circular(8.0),
+          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6.0),
-          borderSide: const BorderSide(color: Color(0xFF31B9F6), width: 1.5),
+          borderRadius: BorderRadius.circular(8.0),
+          borderSide: const BorderSide(color: Color(0xFF0284C7), width: 1.6),
         ),
       ),
       items: items.map((String item) {
         return DropdownMenuItem<String>(
           value: item,
-          child: Text(item, style: const TextStyle(color: Color(0xFF0C2A4D), fontSize: 12.5)),
+          child: Text(item, style: const TextStyle(color: Color(0xFF0F172A), fontSize: 12.5, fontWeight: FontWeight.w500)),
         );
       }).toList(),
     );
@@ -9915,18 +10059,18 @@ class _EntryTabState extends State<EntryTab> {
               decoration: InputDecoration(
                 counterText: '',
                 hintText: '###',
-                hintStyle: const TextStyle(color: Color(0xFF6495BF), fontSize: 12.0),
+                hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12.0),
                 filled: true,
                 isDense: true,
-                fillColor: const Color(0xFFE0F2FE),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 7.0),
+                fillColor: const Color(0xFFF8FAFC),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 11.0, vertical: 9.0),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6.0),
-                  borderSide: const BorderSide(color: Color(0xFF7DD3FC)),
+                  borderRadius: BorderRadius.circular(8.0),
+                  borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6.0),
-                  borderSide: const BorderSide(color: Color(0xFF31B9F6), width: 1.5),
+                  borderRadius: BorderRadius.circular(8.0),
+                  borderSide: const BorderSide(color: Color(0xFF0284C7), width: 1.6),
                 ),
               ),
               inputFormatters: [
@@ -14161,14 +14305,14 @@ class FormRowField extends StatelessWidget {
             ],
           ),
           style: const TextStyle(
-            color: Color(0xFF8E96A3),
+            color: Color(0xFF475569),
             fontSize: 11.0,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w700,
           ),
           overflow: TextOverflow.ellipsis,
           maxLines: 1,
         ),
-        const SizedBox(height: 3.0),
+        const SizedBox(height: 4.0),
         child,
       ],
     );

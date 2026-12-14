@@ -3409,7 +3409,6 @@ class ReportGenerator {
       return true;
     }).toList();
 
-
     final inspectorName = _resolveTechnicianName(
       loggedInUser: loggedInUser,
       records: scopedRecords,
@@ -3418,40 +3417,103 @@ class ReportGenerator {
     final supervisorName = (adminRules['supervisor_name'] as String? ?? 'Action Ballistic & Engineering Supervisor').trim();
     final managerName = (adminRules['manager_name'] as String? ?? 'Acting QC & Engineering Manager').trim();
 
-    final certTemplates = Map<String, dynamic>.from(adminRules['certificate_templates'] as Map? ?? {});
-    Map<String, dynamic>? calConfig;
-    for (final k in certTemplates.keys) {
-      if (k.toLowerCase() == cleanCaliber.toLowerCase() ||
-          cleanCaliber.toLowerCase().contains(k.toLowerCase()) ||
-          k.toLowerCase().contains(cleanCaliber.toLowerCase())) {
-        calConfig = Map<String, dynamic>.from(certTemplates[k] as Map? ?? {});
-        break;
+    // Helper: lookup caliber-scoped map inside adminRules without missing case/variant matches
+    Map<String, dynamic> lookupCalMap(dynamic mapObj) {
+      if (mapObj is! Map) return {};
+      final calLower = cleanCaliber.toLowerCase();
+      for (final entry in mapObj.entries) {
+        if (entry.key.toString().trim().toLowerCase() == calLower && entry.value is Map) {
+          return Map<String, dynamic>.from(entry.value as Map);
+        }
       }
+      for (final entry in mapObj.entries) {
+        final k = entry.key.toString().trim().toLowerCase();
+        if (k.isNotEmpty && k != 'default' && (calLower.contains(k) || k.contains(calLower)) && entry.value is Map) {
+          return Map<String, dynamic>.from(entry.value as Map);
+        }
+      }
+      if (mapObj['default'] is Map) {
+        return Map<String, dynamic>.from(mapObj['default'] as Map);
+      }
+      return {};
     }
-    calConfig ??= {};
+
+    dynamic lookupCalScalar(dynamic mapObj) {
+      if (mapObj is! Map) return null;
+      final calLower = cleanCaliber.toLowerCase();
+      for (final entry in mapObj.entries) {
+        if (entry.key.toString().trim().toLowerCase() == calLower) return entry.value;
+      }
+      for (final entry in mapObj.entries) {
+        final k = entry.key.toString().trim().toLowerCase();
+        if (k.isNotEmpty && k != 'default' && (calLower.contains(k) || k.contains(calLower))) return entry.value;
+      }
+      return mapObj['default'];
+    }
+
+    // Helper: never accept an empty string over a real rule fallback
+    String nonEmptyReq(dynamic configured, String fallback) {
+      final s = (configured ?? '').toString().trim();
+      if (s.isEmpty || s == '-' || s.toLowerCase() == 'admin configured formula criteria') {
+        return fallback;
+      }
+      return s.replaceAll('\n', '<br/>');
+    }
+
+    String fmtNum(dynamic v, {int decimals = 0}) {
+      if (v == null) return '';
+      final d = double.tryParse(v.toString().trim());
+      if (d == null) return v.toString().trim();
+      if (decimals == 0 && d == d.roundToDouble()) return d.toInt().toString();
+      return d.toStringAsFixed(decimals);
+    }
+
+    String cleanRuleText(String raw) {
+      var s = raw.trim();
+      s = s.replaceAll(RegExp(r'Chmaber', caseSensitive: false), 'Chamber');
+      s = s.replaceAll(RegExp(r'\+52\s*°(?!\s*C)', caseSensitive: false), '+52 °C');
+      s = s.replaceAll(RegExp(r'-54\s*°(?!\s*C)', caseSensitive: false), '-54 °C');
+      s = s.replaceAll(RegExp(r'\+21\s*°(?!\s*C)', caseSensitive: false), '+21 °C');
+      s = s.replaceAll(RegExp(r'Speed\s+diff', caseSensitive: false), 'Speed Diff');
+      s = s.replaceAll(RegExp(r'Port\s+Pressure\s+diff', caseSensitive: false), 'Port Diff');
+      s = s.replaceAll(RegExp(r'Action\s+time', caseSensitive: false), 'Action Time');
+      s = s.replaceAll(RegExp(r'\s+'), ' ');
+      return s;
+    }
+
+    String compactEpvatLabel(String rawName, String temp) {
+      var s = cleanRuleText(rawName);
+      // Handle compound diff temperatures FIRST so +21 is not stripped out of +52/+21 or -54/+21
+      if (temp == '52') {
+        s = s.replaceAll(RegExp(r'\s*\(?\s*\+?52\s*/\s*\+?21\s*°?C?\s*\)?', caseSensitive: false), ' +52/+21');
+        s = s.replaceAll(RegExp(r'\s*\(?\s*\+?52\s*°C\s*\)?', caseSensitive: false), '');
+      } else if (temp == '54') {
+        s = s.replaceAll(RegExp(r'\s*\(?\s*-?54\s*/\s*\+?21\s*°?C?\s*\)?', caseSensitive: false), ' -54/+21');
+        s = s.replaceAll(RegExp(r'\s*\(?\s*-?54\s*°C\s*\)?', caseSensitive: false), '');
+      } else {
+        s = s.replaceAll(RegExp(r'\s*\(?\s*\+?21\s*°C\s*\)?', caseSensitive: false), '');
+      }
+      s = s.replaceAll(RegExp(r'Chamber\s+Pressure', caseSensitive: false), 'Chamber P1');
+      s = s.replaceAll(RegExp(r'Port\s+Pressure', caseSensitive: false), 'Port P2');
+      s = s.replaceAll(RegExp(r'\(\s*\)'), '');
+      s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+      return s.isNotEmpty ? s : cleanRuleText(rawName);
+    }
+
+    String kvLine(String label, String value, {String valueColor = '#0f172a', bool boldValue = true}) {
+      return '<div class="kv-row"><span class="kv-k">$label</span><span class="kv-v" style="color: $valueColor; font-weight: ${boldValue ? '700' : '600'};">$value</span></div>';
+    }
+
+    final certTemplates = Map<String, dynamic>.from(adminRules['certificate_templates'] as Map? ?? {});
+    final calConfig = lookupCalMap(certTemplates);
 
     final bool is762M80 = cleanCaliber.toUpperCase().contains('M80') || cleanCaliber.contains('7.62');
     final bool is9mm = cleanCaliber.contains('9x19') || cleanCaliber.contains('9mm');
+    final bool isBlankCal = cleanCaliber.toUpperCase().contains('M82') ||
+        cleanCaliber.toUpperCase().contains('M200') ||
+        cleanCaliber.toLowerCase().contains('blank');
 
-    final String defWpReq = is762M80 ? 'No. of Leaks ≤ 3 Leaks' : (is9mm ? 'No. of Leaks ≤ 6 Leaks' : 'No. of Leaks ≤ 6 Leaks');
-    final String defExtReq = is762M80 ? 'Min Force ≥ 265 N (NATO STANAG 2310)' : (is9mm ? 'Min Force ≥ 200 N' : 'Min Force ≥ 200 N');
-    final String defAccReq = is762M80 ? 'Max Mean Radius ≤ 50 mm / SD ≤ 200 mm' : (is9mm ? 'Max Mean Radius ≤ 50 mm' : 'SD ≤ 200 mm');
-    final String defEpvReq21 = 'Admin Configured Formula Criteria';
-    final String defEpvReq52 = 'Admin Configured Formula Criteria';
-    final String defEpvReq54 = 'Admin Configured Formula Criteria';
-    final String defFuncReq = is762M80
-        ? 'Critical Defect 0<br/>Major Defects 3<br/>Level 3 Defects 6<br/>Level 4 Defects 18'
-        : (is9mm
-            ? 'Critical Defect 0<br/>Major Defects 2<br/>Level 3 Defects 4'
-            : 'Critical Defect 0<br/>Major Defects 3<br/>Level 3 Defects 6<br/>Level 4 Defects 18');
-    final String defRsReq = is762M80
-        ? 'No. of cracks Neck/Body ≤ 2 Cracks<br/>No. of cracks Head = 0 Crack'
-        : 'No. of cracks I zone ≤ 3 Cracks<br/>No. of cracks M, L, K, J & S zone = 0 Crack';
-    final String defTermReq = 'Complete Penetration of Witness Plate';
-    final String defPrimerReq = is762M80
-        ? 'H̄+5SD ≤ 500 mm<br/>H̄-2SD ≥ 75 mm'
-        : 'H̄+5SD ≤ 450 mm<br/>H̄-2SD ≥ 75 mm';
-
+    // Locate latest/primary record for each test
     BallisticRecord? wpRec;
     BallisticRecord? extRec;
     BallisticRecord? accRec;
@@ -3492,66 +3554,121 @@ class ReportGenerator {
       }
     }
 
-    // 1. Waterproof Test
+    // ── 1. WATERPROOF TEST ──────────────────────────────────────────────────
+    final wpRules = Map<String, dynamic>.from(adminRules['waterproof'] as Map? ?? {});
+    final wpCalRules = lookupCalMap(wpRules['calibers']);
+    final int wpRejectLim = int.tryParse((wpCalRules['reject_limit'] ?? (isBlankCal ? wpRules['blank_reject_limit'] : wpRules['reject_limit']) ?? (isBlankCal ? 9 : 7)).toString()) ?? (isBlankCal ? 9 : 7);
+    final int wpMaxPass = (wpRejectLim - 1).clamp(0, 999);
+    final String ruleWpReq = kvLine('Total Leaks', '&le; $wpMaxPass leaks', valueColor: '#334155', boldValue: false);
+
     final int wpInitial = wpRec != null ? wpRec.produced : 0;
     final int wpRetest = (wpRec != null && (wpRec.isRetest || wpRec.retestProduced > 0)) ? (wpRec.retestProduced > 0 ? wpRec.retestProduced : wpRec.produced) : 0;
     final int wpTotalProduced = wpInitial + wpRetest;
     final String wpSample = wpTotalProduced > 0
-        ? '$wpTotalProduced rounds'
-        : (wpRec != null && wpRec.produced > 0
-            ? '${wpRec.produced} rounds'
-            : (calConfig['waterproof_sample'] as String? ?? (is762M80 ? '20 rounds' : '200 rounds')));
-    final String wpResult = wpRec != null ? _getRecordMetricsSummary(wpRec) : '-';
-    final wpReq = calConfig['waterproof_req'] as String? ?? defWpReq;
+        ? '$wpTotalProduced rds'
+        : (calConfig['waterproof_sample']?.toString().trim().isNotEmpty == true ? calConfig['waterproof_sample'].toString().trim() : '20 rds');
+    final String wpResult;
+    if (wpRec != null) {
+      final int totalLeaks = wpRec.mouthSlow + wpRec.mouthFast + wpRec.primerSlow + wpRec.primerFast;
+      final bool wpPass = totalLeaks <= wpMaxPass;
+      final detail = totalLeaks > 0 ? ' (M:${wpRec.mouthSlow + wpRec.mouthFast}, P:${wpRec.primerSlow + wpRec.primerFast})' : '';
+      wpResult = kvLine('Total Leaks', '$totalLeaks leak${totalLeaks == 1 ? '' : 's'}$detail', valueColor: wpPass ? '#0f172a' : '#dc2626');
+    } else {
+      wpResult = '<span class="muted">-</span>';
+    }
+    final String wpReq = nonEmptyReq(calConfig['waterproof_req'], ruleWpReq);
     final wpStatus = wpRec != null ? (wpRec.status.isNotEmpty ? wpRec.status : 'Approved') : '-';
     final wpRemarks = cleanRemarks(wpRec?.notes);
 
-    // 2. Extraction Force Test (Bullet Extraction)
+    // ── 2. BULLET EXTRACTION FORCE TEST ─────────────────────────────────────
+    final extRules = Map<String, dynamic>.from(adminRules['extraction'] as Map? ?? {});
+    final extCalRules = lookupCalMap(extRules['calibers']);
+    final double extMinRule = double.tryParse((extCalRules['min_force'] ?? lookupCalScalar(extRules['limits']) ?? (is762M80 ? 265.0 : 200.0)).toString()) ?? (is762M80 ? 265.0 : 200.0);
+    final String ruleExtReq = kvLine('Min Force', '&ge; ${fmtNum(extMinRule)} N', valueColor: '#334155', boldValue: false);
+
     final int extInitial = extRec != null ? extRec.produced : 0;
     final int extRetest = (extRec != null && (extRec.isRetest || extRec.retestProduced > 0)) ? (extRec.retestProduced > 0 ? extRec.retestProduced : extRec.produced) : 0;
     final int extTotalProduced = extInitial + extRetest;
     final String extSample = extTotalProduced > 0
-        ? '$extTotalProduced rounds'
-        : (extRec != null && extRec.produced > 0
-            ? '${extRec.produced} rounds'
-            : (calConfig['extraction_sample'] as String? ?? '20 rounds'));
+        ? '$extTotalProduced rds'
+        : (calConfig['extraction_sample']?.toString().trim().isNotEmpty == true ? calConfig['extraction_sample'].toString().trim() : '20 rds');
     final String extResult;
     if (extRec != null) {
-      final extMin = extRec.accMinX.isNotEmpty ? extRec.accMinX : (extRec.accMeanX.isNotEmpty ? extRec.accMeanX : '');
-      extResult = extMin.isNotEmpty
-          ? '<div><span style="font-weight: bold; color: #1e293b;">$extMin N</span></div>'
-          : '-';
+      final minStr = extRec.accMinX.trim().isNotEmpty ? extRec.accMinX.trim() : extRec.accMeanX.trim();
+      final meanStr = extRec.accMeanX.trim();
+      final minVal = double.tryParse(minStr);
+      final bool extPass = minVal == null || minVal >= extMinRule;
+      final lines = <String>[];
+      if (minStr.isNotEmpty) {
+        lines.add(kvLine('Min Force', '$minStr N', valueColor: extPass ? '#0f172a' : '#dc2626'));
+      }
+      if (meanStr.isNotEmpty && meanStr != minStr) {
+        lines.add(kvLine('Mean Force', '$meanStr N', valueColor: '#475569', boldValue: false));
+      }
+      extResult = lines.isNotEmpty ? lines.join('') : '<span class="muted">-</span>';
     } else {
-      extResult = '-';
+      extResult = '<span class="muted">-</span>';
     }
-    final extReq = calConfig['extraction_req'] as String? ?? defExtReq;
+    final String extReq = nonEmptyReq(calConfig['extraction_req'], ruleExtReq);
     final extStatus = extRec != null ? (extRec.status.isNotEmpty ? extRec.status : 'Approved') : '-';
     final extRemarks = cleanRemarks(extRec?.notes);
 
-    // 3. Accuracy Test
+    // ── 3. ACCURACY TEST ────────────────────────────────────────────────────
+    final accRules = Map<String, dynamic>.from(adminRules['accuracy'] as Map? ?? {});
+    final activeAcc = lookupCalMap(accRules['limits']);
+    final double accMaxSd = double.tryParse((activeAcc['max_sd'] ?? 200.0).toString()) ?? 200.0;
+    final double accMaxMr = double.tryParse((activeAcc['max_mean_radius'] ?? 50.0).toString()) ?? 50.0;
+    final double? accVelMin = double.tryParse((activeAcc['vel_min'] ?? '').toString());
+    final double? accVelMax = double.tryParse((activeAcc['vel_max'] ?? '').toString());
+
     final int accInitial = accRec != null ? accRec.produced : 0;
     final int accRetest = (accRec != null && (accRec.isRetest || accRec.retestProduced > 0)) ? (accRec.retestProduced > 0 ? accRec.retestProduced : accRec.produced) : 0;
     final int accTotalProduced = accInitial + accRetest;
     final String accSample = accTotalProduced > 0
-        ? '$accTotalProduced rounds'
-        : (accRec != null && accRec.produced > 0
-            ? '${accRec.produced} rounds'
-            : (calConfig['accuracy_sample'] as String? ?? '30 rounds'));
-    String accResult = '-';
+        ? '$accTotalProduced rds'
+        : (calConfig['accuracy_sample']?.toString().trim().isNotEmpty == true ? calConfig['accuracy_sample'].toString().trim() : '30 rds');
+
+    final accResLines = <String>[];
+    final accReqLines = <String>[];
     if (accRec != null) {
-      if (accRec.accSDX.isNotEmpty && accRec.accSDY.isNotEmpty) {
-        accResult = '<div style="font-weight: bold; color: #1e293b;">SD X: <span style="font-weight: normal;">${accRec.accSDX} mm</span></div><div style="font-weight: bold; color: #1e293b; margin-top: 2px;">SD Y: <span style="font-weight: normal;">${accRec.accSDY} mm</span></div>';
-      } else if (accRec.accMeanRadius.isNotEmpty) {
-        accResult = '<div style="font-weight: bold; color: #1e293b;"><span style="font-weight: normal;">${accRec.accMeanRadius} mm</span></div>';
-      } else if (accRec.velMean.isNotEmpty) {
-        accResult = '<div style="font-weight: bold; color: #1e293b;"><span style="font-weight: normal;">${accRec.velMean} m/s</span></div>';
+      if (accRec.accSDX.trim().isNotEmpty || accRec.accSDY.trim().isNotEmpty) {
+        final sdx = double.tryParse(accRec.accSDX.trim());
+        final sdy = double.tryParse(accRec.accSDY.trim());
+        final sdPass = (sdx == null || sdx <= accMaxSd) && (sdy == null || sdy <= accMaxSd);
+        accResLines.add(kvLine(
+          'SD X / SD Y',
+          '${accRec.accSDX.isNotEmpty ? accRec.accSDX : '-'} / ${accRec.accSDY.isNotEmpty ? accRec.accSDY : '-'} mm',
+          valueColor: sdPass ? '#0f172a' : '#dc2626',
+        ));
+        accReqLines.add(kvLine('SD (X, Y)', '&le; ${fmtNum(accMaxSd)} mm', valueColor: '#334155', boldValue: false));
+      }
+      if (accRec.accMeanRadius.trim().isNotEmpty) {
+        final mr = double.tryParse(accRec.accMeanRadius.trim());
+        final mrPass = mr == null || mr <= accMaxMr;
+        accResLines.add(kvLine('Mean Radius', '${accRec.accMeanRadius.trim()} mm', valueColor: mrPass ? '#0f172a' : '#dc2626'));
+        accReqLines.add(kvLine('Mean Radius', '&le; ${fmtNum(accMaxMr)} mm', valueColor: '#334155', boldValue: false));
+      }
+      if (accRec.velMean.trim().isNotEmpty) {
+        final vm = double.tryParse(accRec.velMean.trim());
+        final vPass = vm == null || ((accVelMin == null || vm >= accVelMin) && (accVelMax == null || vm <= accVelMax));
+        accResLines.add(kvLine('Velocity', '${accRec.velMean.trim()} m/s', valueColor: vPass ? '#0f172a' : '#dc2626'));
+        if (accVelMin != null && accVelMax != null) {
+          accReqLines.add(kvLine('Velocity', '${fmtNum(accVelMin)}–${fmtNum(accVelMax)} m/s', valueColor: '#334155', boldValue: false));
+        }
       }
     }
-    final accReq = calConfig['accuracy_req'] as String? ?? defAccReq;
+    if (accReqLines.isEmpty) {
+      accReqLines.add(kvLine('SD (X, Y)', '&le; ${fmtNum(accMaxSd)} mm', valueColor: '#334155', boldValue: false));
+      if (is762M80 || is9mm) {
+        accReqLines.add(kvLine('Mean Radius', '&le; ${fmtNum(accMaxMr)} mm', valueColor: '#334155', boldValue: false));
+      }
+    }
+    final String accResult = accResLines.isNotEmpty ? accResLines.join('') : '<span class="muted">-</span>';
+    final String accReq = nonEmptyReq(calConfig['accuracy_req'], accReqLines.join(''));
     final accStatus = accRec != null ? (accRec.status.isNotEmpty ? accRec.status : 'Approved') : '-';
     final accRemarks = cleanRemarks(accRec?.notes);
 
-    // 4. EPVAT test (+21 °C, +52 °C, -54 °C)
+    // ── 4. EPVAT TEST (+21 °C, +52 °C, -54 °C) — 1-to-1 Rule-Aligned ───────
     final epvVars = EpvatFormulaHelper.extractVariablesFromRecords(scopedRecords);
     final activePressureUnit = (adminRules['active_pressure_unit'] ?? 'bar').toString();
 
@@ -3559,14 +3676,11 @@ class ReportGenerator {
     final int epvRetest = (epvRec21 != null && (epvRec21.isRetest || epvRec21.retestProduced > 0)) ? (epvRec21.retestProduced > 0 ? epvRec21.retestProduced : epvRec21.produced) : 0;
     final int epvTotalProduced = epvInitial + epvRetest;
     final String epvSample21 = epvTotalProduced > 0
-        ? '$epvTotalProduced rounds'
-        : (epvRec21 != null && epvRec21.produced > 0
-            ? '${epvRec21.produced} rounds'
-            : (calConfig['epvat_sample_21'] as String? ?? (is762M80 ? '30 rounds' : '90 rounds')));
+        ? '$epvTotalProduced rds'
+        : (calConfig['epvat_sample_21']?.toString().trim().isNotEmpty == true ? calConfig['epvat_sample_21'].toString().trim() : (is762M80 ? '30 rds' : '90 rds'));
 
-    // Evaluate EPVAT custom formulas configured by admin
-    final epvRules = adminRules['epvat'] ?? {};
-    final formulasMap = Map<String, dynamic>.from(epvRules['custom_formulas'] ?? {});
+    final epvRules = Map<String, dynamic>.from(adminRules['epvat'] as Map? ?? {});
+    final formulasMap = Map<String, dynamic>.from(epvRules['custom_formulas'] as Map? ?? {});
     final bool isThreeTemp = scopedRecords.any((r) =>
         (r.cartridgeTemp.contains('21') && (r.cartridgeTemp.contains('52') || r.cartridgeTemp.contains('54'))) ||
         (r.epvatPressureRounds.contains(';') && r.epvatPressureRounds.split(';').length >= 3) ||
@@ -3578,231 +3692,305 @@ class ReportGenerator {
       isThreeTemp: isThreeTemp,
     );
 
+    // Strict temperature matcher: +52/+21 diffs belong ONLY to +52 °C, -54/+21 diffs ONLY to -54 °C,
+    // and +21 °C gets ONLY pure +21 °C baseline rules!
     bool matchesTemp(Map<String, dynamic> f, String temp) {
-      final form = (f['formula'] ?? '').toString();
-      final name = (f['name'] ?? '').toString();
-      if (temp == '21') {
-        return form.contains('@21') || form.contains('@ 21') || name.contains('21') ||
-               (!form.contains('@52') && !form.contains('@54') && !form.contains('@-54') && !form.contains('@ 52') && !form.contains('@ 54') && !name.contains('52') && !name.contains('54'));
-      } else if (temp == '52') {
-        return form.contains('@52') || form.contains('@ 52') || name.contains('52');
+      final form = (f['formula'] ?? '').toString().toLowerCase();
+      final name = (f['name'] ?? '').toString().toLowerCase();
+      final combined = '$name $form';
+      final has52 = combined.contains('52');
+      final has54 = combined.contains('54') || combined.contains('-32');
+      if (temp == '52') {
+        return has52;
       } else if (temp == '54') {
-        return form.contains('@54') || form.contains('@ 54') || form.contains('@-54') || form.contains('@ -54') || name.contains('54');
+        return has54;
+      } else if (temp == '21') {
+        return !has52 && !has54;
       }
       return false;
     }
 
-    String buildEpvatTempResult(String rawConfig, String temp, BallisticRecord? rec) {
-      if (rec == null && (epvVars['p1_mean_$temp'] == null || epvVars['p1_mean_$temp'] == 0.0)) {
-        return '<span style="color: #94a3b8; font-style: italic;">-</span>';
-      }
-      final configuredLines = rawConfig.split(RegExp(r'\r?\n|;')).map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
-      if (configuredLines.isNotEmpty) {
-        final resList = <String>[];
-        for (final f in configuredLines) {
+    ({String resultsHtml, String reqsHtml, String status}) buildEpvatTempBlock(String temp, BallisticRecord? rec) {
+      final hasData = rec != null ||
+          (epvVars['p1_mean_$temp'] != null && epvVars['p1_mean_$temp']! > 0) ||
+          (epvVars['p2_mean_$temp'] != null && epvVars['p2_mean_$temp']! > 0) ||
+          (epvVars['vel_mean_$temp'] != null && epvVars['vel_mean_$temp']! > 0);
+
+      final tempFormulas = epvFormulaList.where((f) => matchesTemp(f, temp)).toList();
+
+      if (tempFormulas.isNotEmpty) {
+        final resLines = <String>[];
+        final reqLines = <String>[];
+        bool allPassed = true;
+        bool anyEvaluated = false;
+
+        for (int i = 0; i < tempFormulas.length; i++) {
+          final f = Map<String, dynamic>.from(tempFormulas[i]);
+          final rawName = (f['name'] ?? f['formula'] ?? 'Parameter').toString();
+          final label = compactEpvatLabel(rawName, temp);
+          final opRaw = (f['operator'] ?? '<=').toString().trim();
+          final opHtml = opRaw == '<=' ? '&le;' : (opRaw == '>=' ? '&ge;' : opRaw);
+          final lim = (f['limit'] ?? '').toString().trim();
+          final u = (f['unit'] ?? activePressureUnit).toString().trim();
+
+          reqLines.add(kvLine(label, '$opHtml $lim $u', valueColor: '#334155', boldValue: false));
+
+          if (!hasData) {
+            resLines.add(kvLine(label, '-', valueColor: '#94a3b8', boldValue: false));
+            continue;
+          }
+
           try {
-            final val = EpvatFormulaHelper.evaluate(f, epvVars, defaultTemp: temp);
-            resList.add('<div style="font-weight: bold; color: #1e293b;">${val.toStringAsFixed(1)} <span style="font-weight: normal; color: #64748b; font-size: 8pt;">$activePressureUnit</span></div>');
-          } catch (_) {
-            if (f.contains(':')) {
-              final idx = f.indexOf(':');
-              final expr = f.substring(idx + 1).trim();
-              try {
-                final val = EpvatFormulaHelper.evaluate(expr, epvVars, defaultTemp: temp);
-                resList.add('<div style="font-weight: bold; color: #1e293b;">${val.toStringAsFixed(1)} <span style="font-weight: normal; color: #64748b; font-size: 8pt;">$activePressureUnit</span></div>');
-                continue;
-              } catch (_) {}
+            final eval = EpvatFormulaHelper.evaluateFormulaItem(
+              f,
+              epvVars,
+              defaultTemp: temp,
+              activePressureUnit: activePressureUnit,
+              formulaIndex: i + 1,
+            );
+            if (eval.isApplicable) {
+              anyEvaluated = true;
+              if (!eval.isPassed) allPassed = false;
+              resLines.add(kvLine(
+                label,
+                '${eval.calculatedValue.toStringAsFixed(1)} $u',
+                valueColor: eval.isPassed ? '#0f172a' : '#dc2626',
+              ));
+            } else {
+              resLines.add(kvLine(label, '-', valueColor: '#94a3b8', boldValue: false));
             }
-            resList.add('<div style="font-weight: bold; color: #1e293b;">- <span style="font-weight: normal; color: #64748b; font-size: 8pt;">$activePressureUnit</span></div>');
+          } catch (_) {
+            resLines.add(kvLine(label, '-', valueColor: '#94a3b8', boldValue: false));
           }
         }
-        if (resList.isNotEmpty) return resList.join('');
+
+        final st = !hasData
+            ? '-'
+            : (anyEvaluated
+                ? (allPassed ? 'Approved' : 'Rejected')
+                : (rec?.status.isNotEmpty == true ? rec!.status : 'Approved'));
+        return (
+          resultsHtml: resLines.join(''),
+          reqsHtml: reqLines.join(''),
+          status: st,
+        );
       }
 
-      // Check if admin custom formulas exist for this temperature
-      final tempFormulas = epvFormulaList.where((f) => matchesTemp(f, temp)).toList();
-      if (tempFormulas.isNotEmpty) {
-        final resList = <String>[];
-        for (final f in tempFormulas) {
-          try {
-            final res = EpvatFormulaHelper.evaluateFormulaItem(f, epvVars, defaultTemp: temp, activePressureUnit: activePressureUnit);
-            if (res.isApplicable) {
-              final u = f['unit'] ?? activePressureUnit;
-              resList.add('<div style="font-weight: bold; color: #1e293b;">${res.calculatedValue.toStringAsFixed(1)} <span style="font-weight: normal; color: #64748b; font-size: 8pt;">$u</span></div>');
-            }
-          } catch (_) {}
-        }
-        if (resList.isNotEmpty) return resList.join('');
+      // Fallback when no custom EPVAT formulas exist: use limits_by_caliber from adminRules['epvat']
+      final calEpvMap = lookupCalMap(epvRules['limits_by_caliber']);
+      final tempKey = temp == '52' ? '+52 °C' : (temp == '54' ? '-54 °C' : '21 °C');
+      final activeEpv = Map<String, dynamic>.from(
+        (calEpvMap[tempKey] ?? calEpvMap['+$temp °C'] ?? calEpvMap[temp] ?? epvRules['limits']?[tempKey] ?? {}) as Map,
+      );
+      final p1Max = double.tryParse((activeEpv['p1_max'] ?? '').toString());
+      final p2Min = double.tryParse((activeEpv['p2_min'] ?? '').toString());
+      final vMin = double.tryParse((activeEpv['vel_min'] ?? '').toString());
+      final vMax = double.tryParse((activeEpv['vel_max'] ?? '').toString());
+
+      final resLines = <String>[];
+      final reqLines = <String>[];
+      final p1Val = epvVars['p1_mean_$temp'] ?? (rec != null ? double.tryParse(rec.epvatMeanPressure) : null);
+      final p2Val = epvVars['p2_mean_$temp'] ?? (rec != null ? double.tryParse(rec.epvatP2MeanPressure) : null);
+      final vVal = epvVars['vel_mean_$temp'] ?? (rec != null ? double.tryParse(rec.velMean) : null);
+
+      if (p1Val != null && p1Val > 0) {
+        resLines.add(kvLine('Chamber P1', '${p1Val.toStringAsFixed(1)} $activePressureUnit', valueColor: (p1Max == null || p1Val <= p1Max) ? '#0f172a' : '#dc2626'));
+        if (p1Max != null && p1Max < 9000) reqLines.add(kvLine('Chamber P1', '&le; ${fmtNum(p1Max)} $activePressureUnit', valueColor: '#334155', boldValue: false));
+      }
+      if (p2Val != null && p2Val > 0) {
+        resLines.add(kvLine('Port P2', '${p2Val.toStringAsFixed(1)} $activePressureUnit', valueColor: (p2Min == null || p2Val >= p2Min) ? '#0f172a' : '#dc2626'));
+        if (p2Min != null && p2Min > 0) reqLines.add(kvLine('Port P2', '&ge; ${fmtNum(p2Min)} $activePressureUnit', valueColor: '#334155', boldValue: false));
+      }
+      if (vVal != null && vVal > 0) {
+        resLines.add(kvLine('Velocity', '${vVal.toStringAsFixed(1)} m/s', valueColor: ((vMin == null || vVal >= vMin) && (vMax == null || vVal <= vMax)) ? '#0f172a' : '#dc2626'));
+        if (vMin != null && vMax != null) reqLines.add(kvLine('Velocity', '${fmtNum(vMin)}–${fmtNum(vMax)} m/s', valueColor: '#334155', boldValue: false));
       }
 
-      if (epvVars['p1_mean_$temp'] != null && epvVars['p1_mean_$temp']! > 0) {
-        final p1 = epvVars['p1_mean_$temp']!.toStringAsFixed(1);
-        final p2 = (epvVars['p2_mean_$temp'] ?? 0.0) > 0 ? epvVars['p2_mean_$temp']!.toStringAsFixed(1) : '';
-        final vel = (epvVars['vel_mean_$temp'] ?? 0.0) > 0 ? epvVars['vel_mean_$temp']!.toStringAsFixed(1) : '';
-        final parts = <String>[
-          '<div style="font-weight: bold; color: #1e293b;">$p1 <span style="font-weight: normal; color: #64748b; font-size: 8pt;">$activePressureUnit</span></div>'
-        ];
-        if (p2.isNotEmpty) parts.add('<div style="font-weight: bold; color: #1e293b; margin-top: 2px;">$p2 <span style="font-weight: normal; color: #64748b; font-size: 8pt;">$activePressureUnit (P2)</span></div>');
-        if (vel.isNotEmpty) parts.add('<div style="font-weight: bold; color: #1e293b; margin-top: 2px;">$vel <span style="font-weight: normal; color: #64748b; font-size: 8pt;">m/s</span></div>');
-        return parts.join('');
-      }
-
-      if (rec != null) {
-        final isSingleTempMatch = rec.cartridgeTemp.contains(temp) && !rec.cartridgeTemp.contains(';');
-        if (isSingleTempMatch || temp == '21') {
-          final p1 = rec.epvatMeanPressure.isNotEmpty ? rec.epvatMeanPressure : '';
-          final p2 = rec.epvatP2MeanPressure.isNotEmpty ? rec.epvatP2MeanPressure : '';
-          final parts = <String>[];
-          if (p1.isNotEmpty) parts.add('<div style="font-weight: bold; color: #1e293b;">$p1 <span style="font-weight: normal; color: #64748b; font-size: 8pt;">$activePressureUnit</span></div>');
-          if (p2.isNotEmpty) parts.add('<div style="font-weight: bold; color: #1e293b; margin-top: 2px;">$p2 <span style="font-weight: normal; color: #64748b; font-size: 8pt;">$activePressureUnit (P2)</span></div>');
-          if (rec.velMean.isNotEmpty) parts.add('<div style="font-weight: bold; color: #1e293b; margin-top: 2px;">${rec.velMean} <span style="font-weight: normal; color: #64748b; font-size: 8pt;">m/s</span></div>');
-          if (parts.isNotEmpty) return parts.join('');
-        }
-      }
-
-      return '<span style="color: #94a3b8; font-style: italic;">-</span>';
+      return (
+        resultsHtml: resLines.isNotEmpty ? resLines.join('') : '<span class="muted">-</span>',
+        reqsHtml: nonEmptyReq(calConfig['epvat_req_$temp'], reqLines.isNotEmpty ? reqLines.join('') : 'Per Caliber Spec'),
+        status: hasData ? (rec?.status.isNotEmpty == true ? rec!.status : 'Approved') : '-',
+      );
     }
 
-    String buildEpvatReqForTemp(String temp, String fallback) {
-      final custom = calConfig?['epvat_req_$temp'] as String?;
-      if (custom != null && custom.trim().isNotEmpty && !custom.contains('3800') && !custom.contains('4200')) {
-        return custom.trim();
-      }
-      final tempFormulas = epvFormulaList.where((f) => matchesTemp(f, temp)).toList();
-      if (tempFormulas.isNotEmpty) {
-        return tempFormulas.map((f) {
-          final n = f['name'] ?? f['formula'] ?? '';
-          final op = f['operator'] ?? '<=';
-          final lim = f['limit'] ?? '';
-          final u = f['unit'] ?? activePressureUnit;
-          return '<div><strong>$n</strong> $op $lim $u</div>';
-        }).join('');
-      }
-      return fallback;
-    }
+    final epvBlock21 = buildEpvatTempBlock('21', epvRec21);
+    final epvBlock52 = buildEpvatTempBlock('52', epvRec52);
+    final epvBlock54 = buildEpvatTempBlock('54', epvRec54);
 
-    final epvResult21 = buildEpvatTempResult(calConfig['epvat_result_formula_21'] as String? ?? '', '21', epvRec21);
-    final epvReq21 = buildEpvatReqForTemp('21', defEpvReq21);
+    final epvResult21 = epvBlock21.resultsHtml;
+    final epvReq21 = epvBlock21.reqsHtml;
+    final epvStatus21 = epvBlock21.status;
     final epvRemarks21 = cleanRemarks(epvRec21?.notes);
 
-    final epvResult52 = buildEpvatTempResult(calConfig['epvat_result_formula_52'] as String? ?? '', '52', epvRec52);
-    final epvReq52 = buildEpvatReqForTemp('52', defEpvReq52);
+    final epvResult52 = epvBlock52.resultsHtml;
+    final epvReq52 = epvBlock52.reqsHtml;
+    final epvStatus52 = epvBlock52.status;
     final epvRemarks52 = cleanRemarks(epvRec52?.notes);
 
-    final epvResult54 = buildEpvatTempResult(calConfig['epvat_result_formula_54'] as String? ?? '', '54', epvRec54);
-    final epvReq54 = buildEpvatReqForTemp('54', defEpvReq54);
+    final epvResult54 = epvBlock54.resultsHtml;
+    final epvReq54 = epvBlock54.reqsHtml;
+    final epvStatus54 = epvBlock54.status;
     final epvRemarks54 = cleanRemarks(epvRec54?.notes);
 
-    bool epvatFormulasPassed = true;
-    final epvatRecords = scopedRecords.where((r) => r.testName.toLowerCase().contains('epvat') || r.testName.toLowerCase().contains('propellant')).toList();
-    if (epvatRecords.isNotEmpty && epvFormulaList.isNotEmpty) {
-      final evaluatedResults = <EpvatFormulaResult>[];
-      for (int i = 0; i < epvFormulaList.length; i++) {
-        evaluatedResults.add(EpvatFormulaHelper.evaluateFormulaItem(
-          Map<String, dynamic>.from(epvFormulaList[i] as Map),
-          epvVars,
-          defaultTemp: '21',
-          activePressureUnit: activePressureUnit,
-          formulaIndex: i + 1,
-        ));
-      }
-      final applicableResults = evaluatedResults.where((r) => r.isApplicable).toList();
-      if (applicableResults.isNotEmpty) {
-        epvatFormulasPassed = applicableResults.every((r) => r.isPassed);
-      }
-    }
+    // ── 5. FUNCTION TEST ────────────────────────────────────────────────────
+    final funcRules = Map<String, dynamic>.from(adminRules['function_test'] as Map? ?? {});
+    final funcCalRules = lookupCalMap(funcRules['calibers']);
+    final fl1 = Map<String, dynamic>.from((funcCalRules['level1'] ?? funcRules['level1'] ?? {}) as Map);
+    final fl2 = Map<String, dynamic>.from((funcCalRules['level2'] ?? funcRules['level2'] ?? {}) as Map);
+    final fl3 = Map<String, dynamic>.from((funcCalRules['level3'] ?? funcRules['level3'] ?? {}) as Map);
+    final fl4 = Map<String, dynamic>.from((funcCalRules['level4'] ?? funcRules['level4'] ?? {}) as Map);
+    final int fL1Max = int.tryParse((fl1['max_allowed'] ?? 0).toString()) ?? 0;
+    final int fL2Max = int.tryParse((fl2['max_allowed'] ?? (is9mm ? 2 : 3)).toString()) ?? (is9mm ? 2 : 3);
+    final int fL3Max = int.tryParse((fl3['max_allowed'] ?? (is9mm ? 4 : 6)).toString()) ?? (is9mm ? 4 : 6);
+    final int fL4Max = int.tryParse((fl4['max_allowed'] ?? 18).toString()) ?? 18;
+    final String ruleFuncReq = is9mm
+        ? kvLine('Defects Limit', 'L1:$fL1Max | L2:&le;$fL2Max | L3:&le;$fL3Max', valueColor: '#334155', boldValue: false)
+        : kvLine('Defects Limit', 'L1:$fL1Max | L2:&le;$fL2Max | L3:&le;$fL3Max | L4:&le;$fL4Max', valueColor: '#334155', boldValue: false);
 
-    final String calculatedEpvStatus = epvatFormulasPassed ? 'Approved' : 'Rejected';
-
-    final epvStatus21 = (epvRec21 != null || (epvVars['p1_mean_21'] != null && epvVars['p1_mean_21']! > 0))
-        ? calculatedEpvStatus
-        : '-';
-    final epvStatus52 = (epvRec52 != null || (epvVars['p1_mean_52'] != null && epvVars['p1_mean_52']! > 0))
-        ? calculatedEpvStatus
-        : '-';
-    final epvStatus54 = (epvRec54 != null || (epvVars['p1_mean_54'] != null && epvVars['p1_mean_54']! > 0))
-        ? calculatedEpvStatus
-        : '-';
-
-    // 5. Function Test
     final int funcInitial = funcRec != null ? funcRec.produced : 0;
     final int funcRetest = (funcRec != null && (funcRec.isRetest || funcRec.retestProduced > 0)) ? (funcRec.retestProduced > 0 ? funcRec.retestProduced : funcRec.produced) : 0;
     final int funcTotalProduced = funcInitial + funcRetest;
     final String funcSample = funcTotalProduced > 0
-        ? '$funcTotalProduced rounds'
-        : (funcRec != null && funcRec.produced > 0
-            ? '${funcRec.produced} rounds'
-            : (calConfig['function_sample'] as String? ?? '500 rounds'));
+        ? '$funcTotalProduced rds'
+        : (calConfig['function_sample']?.toString().trim().isNotEmpty == true ? calConfig['function_sample'].toString().trim() : '500 rds');
     final String funcResult;
     if (funcRec != null) {
-      final funcDefects = funcRec.defects;
-      funcResult = (funcRec.isRetest || funcRec.retestProduced > 0)
-          ? 'Test: $funcDefects defect${funcDefects == 1 ? '' : 's'}<br/>Retest: ${funcRec.retestDefects} defect${funcRec.retestDefects == 1 ? '' : 's'}'
-          : '$funcDefects defect${funcDefects == 1 ? '' : 's'}';
+      final int d = funcRec.defects;
+      final bool hasLevels = funcRec.functionLevel1 > 0 || funcRec.functionLevel2 > 0 || funcRec.functionLevel3 > 0 || funcRec.functionLevel4 > 0;
+      final bool fPass = funcRec.functionLevel1 <= fL1Max && funcRec.functionLevel2 <= fL2Max && funcRec.functionLevel3 <= fL3Max && funcRec.functionLevel4 <= fL4Max;
+      final levelSummary = hasLevels
+          ? ' (L1:${funcRec.functionLevel1}, L2:${funcRec.functionLevel2}, L3:${funcRec.functionLevel3}, L4:${funcRec.functionLevel4})'
+          : '';
+      if (funcRec.isRetest || funcRec.retestProduced > 0) {
+        funcResult = kvLine('Initial / Retest', '$d / ${funcRec.retestDefects} defects$levelSummary', valueColor: fPass ? '#0f172a' : '#dc2626');
+      } else {
+        funcResult = kvLine('Defects Found', '$d defect${d == 1 ? '' : 's'}$levelSummary', valueColor: fPass ? '#0f172a' : '#dc2626');
+      }
     } else {
-      funcResult = '-';
+      funcResult = '<span class="muted">-</span>';
     }
-    final funcReq = calConfig['function_req'] as String? ?? defFuncReq;
+    final String funcReq = nonEmptyReq(calConfig['function_req'], ruleFuncReq);
     final funcStatus = funcRec != null ? (funcRec.status.isNotEmpty ? funcRec.status : 'Approved') : '-';
     final funcRemarks = cleanRemarks(funcRec?.notes);
 
-    // 6. Residual Stress Test
+    // ── 6. RESIDUAL STRESS TEST ─────────────────────────────────────────────
+    final rsRules = Map<String, dynamic>.from(adminRules['residual_stress'] as Map? ?? {});
+    final rsCalRules = lookupCalMap(rsRules['calibers']);
+    final int rsRejectLim = int.tryParse((rsCalRules['reject_limit'] ?? rsRules['reject_limit'] ?? 3).toString()) ?? 3;
+    final int rsMaxPass = (rsRejectLim - 1).clamp(0, 999);
+    final String ruleRsReq = kvLine('Cracks Limit', 'Total &le; $rsMaxPass | Head = 0', valueColor: '#334155', boldValue: false);
+
     final int rsInitial = rsRec != null ? rsRec.produced : 0;
     final int rsRetest = (rsRec != null && (rsRec.isRetest || rsRec.retestProduced > 0)) ? (rsRec.retestProduced > 0 ? rsRec.retestProduced : rsRec.produced) : 0;
     final int rsTotalProduced = rsInitial + rsRetest;
     final String rsSample = rsTotalProduced > 0
-        ? '$rsTotalProduced rounds'
-        : (rsRec != null && rsRec.produced > 0
-            ? '${rsRec.produced} rounds'
-            : (calConfig['residual_sample'] as String? ?? '50 rounds'));
-    final String rsResult = rsRec != null ? _getRecordMetricsSummary(rsRec) : '-';
-    final rsReq = calConfig['residual_req'] as String? ?? defRsReq;
+        ? '$rsTotalProduced rds'
+        : (calConfig['residual_sample']?.toString().trim().isNotEmpty == true ? calConfig['residual_sample'].toString().trim() : '50 rds');
+    final String rsResult;
+    if (rsRec != null) {
+      final int neck = rsRec.neckSlow + rsRec.neckFast;
+      final int shoulder = rsRec.shoulderSlow + rsRec.shoulderFast;
+      final int body = rsRec.bodySlow + rsRec.bodyFast;
+      final int head = rsRec.headSlow + rsRec.headFast;
+      final int totalCracks = neck + shoulder + body + head;
+      final bool rsPass = totalCracks <= rsMaxPass && head == 0;
+      final detail = totalCracks > 0 ? ' (N:$neck, S:$shoulder, B:$body, H:$head)' : '';
+      rsResult = kvLine('Total Cracks', '$totalCracks crack${totalCracks == 1 ? '' : 's'}$detail', valueColor: rsPass ? '#0f172a' : '#dc2626');
+    } else {
+      rsResult = '<span class="muted">-</span>';
+    }
+    final String rsReq = nonEmptyReq(calConfig['residual_req'], ruleRsReq);
     final rsStatus = rsRec != null ? (rsRec.status.isNotEmpty ? rsRec.status : 'Approved') : '-';
     final rsRemarks = cleanRemarks(rsRec?.notes);
 
-    // 7. Terminal Effect Test
+    // ── 7. TERMINAL EFFECT TEST ─────────────────────────────────────────────
+    final termRules = Map<String, dynamic>.from(adminRules['terminal_effect'] as Map? ?? {});
+    final p1Mat = (termRules['plate1_material'] ?? 'Steel').toString().trim();
+    final p1Thick = (termRules['plate1_thickness'] ?? '3.5 mm').toString().trim();
+    final p2Mat = (termRules['plate2_material'] ?? 'Aluminum').toString().trim();
+    final p2Thick = (termRules['plate2_thickness'] ?? '0.5 mm').toString().trim();
+    final p1Label = p1Thick.isNotEmpty ? '$p1Mat $p1Thick' : p1Mat;
+    final p2Label = p2Thick.isNotEmpty ? '$p2Mat $p2Thick' : p2Mat;
+    final String ruleTermReq = kvLine('Penetration', '100% Hole &gt; Dia • $p1Label &amp; $p2Label', valueColor: '#334155', boldValue: false);
+
     final int termInitial = termRec != null ? termRec.produced : 0;
     final int termRetest = (termRec != null && (termRec.isRetest || termRec.retestProduced > 0)) ? (termRec.retestProduced > 0 ? termRec.retestProduced : termRec.produced) : 0;
     final int termTotalProduced = termInitial + termRetest;
     final String termSample = termTotalProduced > 0
-        ? '$termTotalProduced rounds'
-        : (termRec != null && termRec.produced > 0
-            ? '${termRec.produced} rounds'
-            : (calConfig['terminal_sample'] as String? ?? '10 rounds'));
+        ? '$termTotalProduced rds'
+        : (calConfig['terminal_sample']?.toString().trim().isNotEmpty == true ? calConfig['terminal_sample'].toString().trim() : '10 rds');
     final String termResult;
     if (termRec != null) {
-      final holeList = termRec.terminalHoleDiameter.split(',');
-      final steelList = termRec.terminalSteelPenetration.split(',');
-      final alumList = termRec.terminalAluminumPenetration.split(',');
-      final hasFail = holeList.any((s) => s.trim().toLowerCase() == 'no') ||
-          steelList.any((s) => s.trim().toLowerCase() == 'no') ||
-          alumList.any((s) => s.trim().toLowerCase() == 'no');
-      termResult = hasFail ? 'Not Comply' : 'Comply';
+      final holeTokens = termRec.terminalHoleDiameter.split(',').map((s) => s.trim().toLowerCase()).where((s) => s.isNotEmpty).toList();
+      final steelTokens = termRec.terminalSteelPenetration.split(',').map((s) => s.trim().toLowerCase()).where((s) => s.isNotEmpty).toList();
+      final alumTokens = termRec.terminalAluminumPenetration.split(',').map((s) => s.trim().toLowerCase()).where((s) => s.isNotEmpty).toList();
+
+      String pctText(List<String> tokens) {
+        if (tokens.isEmpty) return '100%';
+        final pass = tokens.where((t) => t == 'yes' || t == 'pass' || t == 'comply' || t == 'true').length;
+        return '${((pass / tokens.length) * 100.0).toStringAsFixed(0)}%';
+      }
+
+      final hasFail = holeTokens.any((s) => s == 'no' || s == 'fail') ||
+          steelTokens.any((s) => s == 'no' || s == 'fail') ||
+          alumTokens.any((s) => s == 'no' || s == 'fail');
+
+      final tLines = <String>[
+        kvLine(
+          'Hole / Steel / Alum',
+          '${pctText(holeTokens)} / ${pctText(steelTokens)} / ${pctText(alumTokens)}',
+          valueColor: hasFail ? '#dc2626' : '#0f172a',
+        ),
+      ];
+      final rawVStr = termRec.terminalVelocity.trim().isNotEmpty ? termRec.terminalVelocity.trim() : termRec.velMean.trim();
+      if (rawVStr.isNotEmpty) {
+        final vNums = rawVStr
+            .split(RegExp(r'[,;\s]+'))
+            .map((s) => double.tryParse(s.trim()))
+            .whereType<double>()
+            .where((v) => v > 0)
+            .toList();
+        if (vNums.isNotEmpty) {
+          final avgV = vNums.reduce((a, b) => a + b) / vNums.length;
+          tLines.add(kvLine('Avg Velocity', '${avgV.toStringAsFixed(1)} m/s', valueColor: '#475569', boldValue: false));
+        }
+      }
+      termResult = tLines.join('');
     } else {
-      termResult = '-';
+      termResult = '<span class="muted">-</span>';
     }
-    final String termReq = calConfig['terminal_req'] as String? ?? defTermReq;
+    final String termReq = nonEmptyReq(calConfig['terminal_req'], ruleTermReq);
     final String termStatus = termRec != null ? (termRec.status.isNotEmpty ? termRec.status : 'Approved') : '-';
     final String termRemarks = cleanRemarks(termRec?.notes);
 
-    // 8. Primer Sensitivity Test
+    // ── 8. PRIMER SENSITIVITY TEST ──────────────────────────────────────────
+    final primerRules = Map<String, dynamic>.from(adminRules['primer_sensitivity'] as Map? ?? {});
+    final primerCalRules = lookupCalMap(primerRules['calibers']);
+    final double allFireLim = double.tryParse((primerCalRules['min_all_fire_height'] ?? primerRules['min_all_fire_height'] ?? (is762M80 ? 500.0 : 450.0)).toString()) ?? (is762M80 ? 500.0 : 450.0);
+    final double noFireLim = double.tryParse((primerCalRules['max_no_fire_height'] ?? primerRules['max_no_fire_height'] ?? 75.0).toString()) ?? 75.0;
+    final String rulePrimerReq =
+        kvLine('H&#772;+5SD (All-Fire)', '&le; ${fmtNum(allFireLim)} mm', valueColor: '#334155', boldValue: false) +
+        kvLine('H&#772;-2SD (No-Fire)', '&ge; ${fmtNum(noFireLim)} mm', valueColor: '#334155', boldValue: false);
+
     final int primerInitial = primerRec != null ? primerRec.produced : 0;
     final int primerRetest = (primerRec != null && (primerRec.isRetest || primerRec.retestProduced > 0)) ? (primerRec.retestProduced > 0 ? primerRec.retestProduced : primerRec.produced) : 0;
     final int primerTotalProduced = primerInitial + primerRetest;
     final String primerSample = primerTotalProduced > 0
-        ? '$primerTotalProduced rounds'
-        : (primerRec != null && primerRec.produced > 0
-            ? '${primerRec.produced} rounds'
-            : (calConfig['primer_sample'] as String? ?? '175 rounds'));
+        ? '$primerTotalProduced rds'
+        : (calConfig['primer_sample']?.toString().trim().isNotEmpty == true ? calConfig['primer_sample'].toString().trim() : '175 rds');
     final String primerResult;
     if (primerRec != null && (primerRec.primerAllFireH.isNotEmpty || primerRec.primerNoFireH.isNotEmpty)) {
-      final primerH5 = primerRec.primerAllFireH.isNotEmpty ? primerRec.primerAllFireH : '-';
-      final primerH2 = primerRec.primerNoFireH.isNotEmpty ? primerRec.primerNoFireH : '-';
-      primerResult = '<div style="font-weight: bold; color: #1e293b;">H̄+5SD: <span style="font-weight: normal;">$primerH5 mm</span></div><div style="font-weight: bold; color: #1e293b; margin-top: 2px;">H̄-2SD: <span style="font-weight: normal;">$primerH2 mm</span></div>';
+      final h5Str = primerRec.primerAllFireH.trim();
+      final h2Str = primerRec.primerNoFireH.trim();
+      final h5Val = double.tryParse(h5Str);
+      final h2Val = double.tryParse(h2Str);
+      primerResult =
+          kvLine('H&#772;+5SD', h5Str.isNotEmpty ? '$h5Str mm' : '-', valueColor: (h5Val == null || h5Val <= allFireLim) ? '#0f172a' : '#dc2626') +
+          kvLine('H&#772;-2SD', h2Str.isNotEmpty ? '$h2Str mm' : '-', valueColor: (h2Val == null || h2Val >= noFireLim) ? '#0f172a' : '#dc2626');
     } else {
-      primerResult = '-';
+      primerResult = '<span class="muted">-</span>';
     }
-    final primerReq = calConfig['primer_req'] as String? ?? defPrimerReq;
+    final String primerReq = nonEmptyReq(calConfig['primer_req'], rulePrimerReq);
     final primerStatus = primerRec != null ? (primerRec.status.isNotEmpty ? primerRec.status : 'Approved') : '-';
     final primerRemarks = cleanRemarks(primerRec?.notes);
 
@@ -3858,7 +4046,7 @@ class ReportGenerator {
     }
     final totalQty = scopedRecords.fold<int>(0, (sum, r) => sum + r.produced + (r.isRetest ? r.retestProduced : 0));
     final logoHtml = base64Logo.isNotEmpty
-        ? '<img src="data:image/png;base64,$base64Logo" width="128" height="58" style="object-fit: contain;" />'
+        ? '<img src="data:image/png;base64,$base64Logo" width="115" height="50" style="object-fit: contain;" />'
         : '';
 
     final inspectorSig = _findSignatureBase64(inspectorName, adminRules);
@@ -3866,26 +4054,26 @@ class ReportGenerator {
     final managerSig = _findSignatureBase64(managerName, adminRules);
 
     final inspectorSigImg = inspectorSig.isNotEmpty
-        ? '<img src="${_formatImageSrc(inspectorSig)}" style="max-height: 36px; max-width: 115px; object-fit: contain; display: block; margin: 0 auto 3px auto;" />'
-        : '<div style="height: 28px;"></div>';
+        ? '<img src="${_formatImageSrc(inspectorSig)}" style="max-height: 30px; max-width: 110px; object-fit: contain; display: block; margin: 0 auto 2px auto;" />'
+        : '<div style="height: 22px;"></div>';
     final supervisorSigImg = supervisorSig.isNotEmpty
-        ? '<img src="${_formatImageSrc(supervisorSig)}" style="max-height: 36px; max-width: 115px; object-fit: contain; display: block; margin: 0 auto 3px auto;" />'
-        : '<div style="height: 28px;"></div>';
+        ? '<img src="${_formatImageSrc(supervisorSig)}" style="max-height: 30px; max-width: 110px; object-fit: contain; display: block; margin: 0 auto 2px auto;" />'
+        : '<div style="height: 22px;"></div>';
     final managerSigImg = managerSig.isNotEmpty
-        ? '<img src="${_formatImageSrc(managerSig)}" style="max-height: 36px; max-width: 115px; object-fit: contain; display: block; margin: 0 auto 3px auto;" />'
-        : '<div style="height: 28px;"></div>';
+        ? '<img src="${_formatImageSrc(managerSig)}" style="max-height: 30px; max-width: 110px; object-fit: contain; display: block; margin: 0 auto 2px auto;" />'
+        : '<div style="height: 22px;"></div>';
 
     String formatStatusBadge(String status) {
       final s = status.trim().isEmpty ? '-' : status.trim();
       if (s == '-' || s == 'N/A' || s == 'Not Performed') {
-        return '<span style="color: #94a3b8; font-style: italic;">-</span>';
+        return '<span class="muted">-</span>';
       }
       final isApproved = s.toLowerCase().contains('approved') || s.toLowerCase() == 'pass';
       final isRejected = s.toLowerCase().contains('reject') || s.toLowerCase() == 'fail';
       final bg = isApproved ? '#dcfce7' : (isRejected ? '#fee2e2' : '#fef3c7');
       final fg = isApproved ? '#15803d' : (isRejected ? '#b91c1c' : '#b45309');
       final border = isApproved ? '#86efac' : (isRejected ? '#fca5a5' : '#fde68a');
-      return '<span style="display: inline-block; padding: 3.5px 9px; border-radius: 5px; background-color: $bg; color: $fg; font-weight: bold; font-size: 8.5pt; border: 1px solid $border; white-space: nowrap;">$s</span>';
+      return '<span style="display: inline-block; padding: 2px 7px; border-radius: 4px; background-color: $bg; color: $fg; font-weight: 700; font-size: 7.8pt; border: 1px solid $border; white-space: nowrap;">$s</span>';
     }
 
     final certRowsBuffer = StringBuffer();
@@ -3894,23 +4082,23 @@ class ReportGenerator {
     certRowsBuffer.writeln('''
           <tr>
             <td colspan="2" class="test-name-cell">Waterproof Test</td>
-            <td style="text-align: center;">$wpSample</td>
-            <td style="text-align: center;">$wpResult</td>
-            <td style="text-align: center;">$wpReq</td>
+            <td class="sample-cell">$wpSample</td>
+            <td class="kv-cell">$wpResult</td>
+            <td class="kv-cell">$wpReq</td>
             <td class="status-cell">${formatStatusBadge(wpStatus)}</td>
-            <td style="text-align: center;">$wpRemarks</td>
+            <td class="rem-cell">$wpRemarks</td>
           </tr>
     ''');
 
-    // 2. Bullet Extraction (Extraction Force Test)
+    // 2. Bullet Extraction
     certRowsBuffer.writeln('''
-          <tr>
+          <tr class="alt-row">
             <td colspan="2" class="test-name-cell">Bullet Extraction</td>
-            <td style="text-align: center;">$extSample</td>
-            <td style="text-align: center;">$extResult</td>
-            <td style="text-align: center;">$extReq</td>
+            <td class="sample-cell">$extSample</td>
+            <td class="kv-cell">$extResult</td>
+            <td class="kv-cell">$extReq</td>
             <td class="status-cell">${formatStatusBadge(extStatus)}</td>
-            <td style="text-align: center;">$extRemarks</td>
+            <td class="rem-cell">$extRemarks</td>
           </tr>
     ''');
 
@@ -3918,38 +4106,38 @@ class ReportGenerator {
     certRowsBuffer.writeln('''
           <tr>
             <td colspan="2" class="test-name-cell">Accuracy Test</td>
-            <td style="text-align: center;">$accSample</td>
-            <td style="text-align: center;">$accResult</td>
-            <td style="text-align: center;">$accReq</td>
+            <td class="sample-cell">$accSample</td>
+            <td class="kv-cell">$accResult</td>
+            <td class="kv-cell">$accReq</td>
             <td class="status-cell">${formatStatusBadge(accStatus)}</td>
-            <td style="text-align: center;">$accRemarks</td>
+            <td class="rem-cell">$accRemarks</td>
           </tr>
     ''');
 
     // 4. EPVAT test (+21 °C, +52 °C, -54 °C)
     certRowsBuffer.writeln('''
-          <tr>
-            <td rowspan="3" style="color: #0284c7; font-weight: bold; vertical-align: middle; text-align: center; width: 13%;">EPVAT test</td>
-            <td class="temp-cell" style="width: 7%;">21 &deg;C</td>
-            <td rowspan="3" style="text-align: center; vertical-align: middle;">$epvSample21</td>
-            <td style="text-align: center;">$epvResult21</td>
-            <td style="text-align: center;">$epvReq21</td>
+          <tr class="alt-row">
+            <td rowspan="3" class="test-name-cell" style="width: 11%;">EPVAT Test</td>
+            <td class="temp-cell" style="width: 6.5%;">+21 &deg;C</td>
+            <td rowspan="3" class="sample-cell">$epvSample21</td>
+            <td class="kv-cell">$epvResult21</td>
+            <td class="kv-cell">$epvReq21</td>
             <td class="status-cell">${formatStatusBadge(epvStatus21)}</td>
-            <td style="text-align: center;">$epvRemarks21</td>
+            <td class="rem-cell">$epvRemarks21</td>
           </tr>
           <tr>
-            <td class="temp-cell" style="width: 7%;">+52 &deg;C</td>
-            <td style="text-align: center;">$epvResult52</td>
-            <td style="text-align: center;">$epvReq52</td>
+            <td class="temp-cell">+52 &deg;C</td>
+            <td class="kv-cell">$epvResult52</td>
+            <td class="kv-cell">$epvReq52</td>
             <td class="status-cell">${formatStatusBadge(epvStatus52)}</td>
-            <td style="text-align: center;">$epvRemarks52</td>
+            <td class="rem-cell">$epvRemarks52</td>
           </tr>
-          <tr>
-            <td class="temp-cell" style="width: 7%;">-54 &deg;C</td>
-            <td style="text-align: center;">$epvResult54</td>
-            <td style="text-align: center;">$epvReq54</td>
+          <tr class="alt-row">
+            <td class="temp-cell">-54 &deg;C</td>
+            <td class="kv-cell">$epvResult54</td>
+            <td class="kv-cell">$epvReq54</td>
             <td class="status-cell">${formatStatusBadge(epvStatus54)}</td>
-            <td style="text-align: center;">$epvRemarks54</td>
+            <td class="rem-cell">$epvRemarks54</td>
           </tr>
     ''');
 
@@ -3957,23 +4145,23 @@ class ReportGenerator {
     certRowsBuffer.writeln('''
           <tr>
             <td colspan="2" class="test-name-cell">Function Test</td>
-            <td style="text-align: center;">$funcSample</td>
-            <td style="text-align: center;">$funcResult</td>
-            <td style="text-align: center;">$funcReq</td>
+            <td class="sample-cell">$funcSample</td>
+            <td class="kv-cell">$funcResult</td>
+            <td class="kv-cell">$funcReq</td>
             <td class="status-cell">${formatStatusBadge(funcStatus)}</td>
-            <td style="text-align: center;">$funcRemarks</td>
+            <td class="rem-cell">$funcRemarks</td>
           </tr>
     ''');
 
     // 6. Residual Stress Test
     certRowsBuffer.writeln('''
-          <tr>
+          <tr class="alt-row">
             <td colspan="2" class="test-name-cell">Residual Stress Test</td>
-            <td style="text-align: center;">$rsSample</td>
-            <td style="text-align: center;">$rsResult</td>
-            <td style="text-align: center;">$rsReq</td>
+            <td class="sample-cell">$rsSample</td>
+            <td class="kv-cell">$rsResult</td>
+            <td class="kv-cell">$rsReq</td>
             <td class="status-cell">${formatStatusBadge(rsStatus)}</td>
-            <td style="text-align: center;">$rsRemarks</td>
+            <td class="rem-cell">$rsRemarks</td>
           </tr>
     ''');
 
@@ -3981,23 +4169,23 @@ class ReportGenerator {
     certRowsBuffer.writeln('''
           <tr>
             <td colspan="2" class="test-name-cell">Terminal Effect Test</td>
-            <td style="text-align: center;">$termSample</td>
-            <td style="text-align: center;">$termResult</td>
-            <td style="text-align: center;">$termReq</td>
+            <td class="sample-cell">$termSample</td>
+            <td class="kv-cell">$termResult</td>
+            <td class="kv-cell">$termReq</td>
             <td class="status-cell">${formatStatusBadge(termStatus)}</td>
-            <td style="text-align: center;">$termRemarks</td>
+            <td class="rem-cell">$termRemarks</td>
           </tr>
     ''');
 
     // 8. Primer Sensitivity Test
     certRowsBuffer.writeln('''
-          <tr>
+          <tr class="alt-row">
             <td colspan="2" class="test-name-cell">Primer Sensitivity Test</td>
-            <td style="text-align: center;">$primerSample</td>
-            <td style="text-align: center;">$primerResult</td>
-            <td style="text-align: center;">$primerReq</td>
+            <td class="sample-cell">$primerSample</td>
+            <td class="kv-cell">$primerResult</td>
+            <td class="kv-cell">$primerReq</td>
             <td class="status-cell">${formatStatusBadge(primerStatus)}</td>
-            <td style="text-align: center;">$primerRemarks</td>
+            <td class="rem-cell">$primerRemarks</td>
           </tr>
     ''');
 
@@ -4011,46 +4199,32 @@ class ReportGenerator {
   <style>
     @page {
       size: A4 portrait;
-      margin: 6mm 8mm !important;
+      margin: 6mm 7mm !important;
     }
     @media print {
       @page {
         size: A4 portrait;
-        margin: 6mm 8mm !important;
+        margin: 6mm 7mm !important;
       }
       html, body {
         margin: 0 !important;
         padding: 0 !important;
         width: 100% !important;
-        height: 282mm !important;
-        max-height: 282mm !important;
-        overflow: hidden !important;
-        page-break-after: avoid !important;
-        break-after: avoid !important;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
       .cert-wrapper {
         width: 100% !important;
         max-width: 100% !important;
-        min-height: 280mm !important;
-        height: 280mm !important;
-        max-height: 280mm !important;
-        display: flex !important;
-        flex-direction: column !important;
-        justify-content: space-between !important;
-        overflow: hidden !important;
         margin: 0 !important;
-        padding: 2mm 0 !important;
+        padding: 0 !important;
         box-sizing: border-box !important;
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
       }
     }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       margin: 0;
-      padding: 8px 12px;
+      padding: 6px 10px;
       color: #0f172a;
       background-color: #ffffff;
       -webkit-print-color-adjust: exact;
@@ -4058,19 +4232,14 @@ class ReportGenerator {
     }
     .cert-wrapper {
       max-width: 900px;
-      min-height: 276mm;
       margin: 0 auto;
       box-sizing: border-box;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
     }
     .header-table {
       width: 100%;
       border-collapse: collapse;
-      border-bottom: 2px solid #cbd5e1;
-      margin-bottom: 8px;
-      padding-bottom: 6px;
+      border-bottom: 1.8px solid #cbd5e1;
+      margin-bottom: 5px;
     }
     .header-table td {
       border: none !important;
@@ -4079,124 +4248,159 @@ class ReportGenerator {
     }
     .title-section {
       text-align: center;
-      margin-top: 4px;
-      margin-bottom: 8px;
+      margin: 4px 0 6px 0;
     }
     .title-section h1 {
-      font-size: 16pt;
+      font-size: 14.5pt;
       font-weight: 800;
-      color: #000000;
-      letter-spacing: 0.6px;
-      margin: 0 0 4px 0;
+      color: #0f172a;
+      letter-spacing: 0.5px;
+      margin: 0 0 2px 0;
       text-transform: uppercase;
     }
-    .caliber-subtitle {
-      font-size: 12pt;
-      font-weight: bold;
-      color: #000000;
-      margin-bottom: 3px;
-    }
-    .lot-subtitle {
-      font-size: 11pt;
-      font-weight: bold;
-      color: #000000;
+    .caliber-lot-bar {
+      font-size: 10.5pt;
+      font-weight: 700;
+      color: #0369a1;
+      margin-bottom: 4px;
     }
     .title-line {
       height: 2.5px;
       width: 100%;
-      background-color: #06b6d4;
-      margin-top: 6px;
-      margin-bottom: 6px;
+      background: linear-gradient(90deg, #0284c7, #06b6d4);
+      margin-top: 4px;
+    }
+    .details-strip {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 6px 0;
+      background-color: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+    }
+    .details-strip td {
+      padding: 4.5px 10px;
+      font-size: 8.5pt;
+      border: none !important;
     }
     .section-title {
-      font-size: 10.5pt;
+      font-size: 9pt;
       font-weight: 800;
       color: #0f172a;
       border-bottom: 1.5px solid #cbd5e1;
-      padding-bottom: 3px;
-      margin-top: 6px;
-      margin-bottom: 6px;
+      padding-bottom: 2px;
+      margin: 6px 0 5px 0;
       text-transform: uppercase;
       letter-spacing: 0.4px;
-    }
-    .details-table {
-      width: 100%;
-      margin-bottom: 6px;
-      border-collapse: collapse;
-    }
-    .details-table td {
-      padding: 4px 6px;
-      font-size: 9.5pt;
-      border: none !important;
-      background: none !important;
     }
     .results-table {
       width: 100%;
       border-collapse: collapse;
-      border: 1.2px solid #cbd5e1;
-      margin-bottom: 8px;
-      font-size: 8.5pt;
+      border: 1.2px solid #94a3b8;
+      margin-bottom: 7px;
+      font-size: 8pt;
     }
     .results-table th {
-      background-color: #f1f5f9;
-      color: #1e293b;
-      font-weight: 800;
+      background-color: #0f172a;
+      color: #ffffff;
+      font-weight: 700;
       text-align: center;
       vertical-align: middle;
-      padding: 6.5px 5px;
-      border: 1px solid #cbd5e1;
-      font-size: 8.5pt;
+      padding: 5px 4px;
+      border: 1px solid #334155;
+      font-size: 7.8pt;
       text-transform: uppercase;
       letter-spacing: 0.3px;
     }
     .results-table td {
       border: 1px solid #cbd5e1;
-      padding: 6px 5px;
+      padding: 4px 5px;
       vertical-align: middle;
-      font-size: 8.4pt;
-      line-height: 1.32;
+      font-size: 7.9pt;
+      line-height: 1.25;
+    }
+    .alt-row {
+      background-color: #f8fafc;
     }
     .test-name-cell {
-      color: #0284c7;
-      font-weight: bold;
-      font-size: 9pt;
+      color: #0369a1;
+      font-weight: 800;
+      font-size: 8.2pt;
       text-align: center;
+      background-color: #f0f9ff;
     }
     .temp-cell {
       color: #0284c7;
-      font-weight: bold;
+      font-weight: 800;
       text-align: center;
-      font-size: 8.5pt;
+      font-size: 7.8pt;
+      white-space: nowrap;
+      background-color: #f8fafc;
+    }
+    .sample-cell {
+      text-align: center;
+      font-weight: 600;
+      color: #334155;
+      white-space: nowrap;
+      font-size: 7.8pt;
+    }
+    .kv-cell {
+      text-align: left;
+      padding: 3.5px 6px !important;
+    }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+      padding: 1.5px 0;
+      border-bottom: 1px dashed #e2e8f0;
+    }
+    .kv-row:last-child {
+      border-bottom: none;
+    }
+    .kv-k {
+      color: #475569;
+      font-weight: 600;
+      font-size: 7.5pt;
+      white-space: nowrap;
+    }
+    .kv-v {
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 7.8pt;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .muted {
+      color: #94a3b8;
+      font-style: italic;
     }
     .status-cell {
       text-align: center;
       vertical-align: middle;
     }
+    .rem-cell {
+      text-align: center;
+      font-size: 7.4pt;
+      color: #475569;
+    }
     .sentence-box {
-      padding: 10px 14px;
-      border: 1.2px solid #cbd5e1;
+      padding: 6px 10px;
+      border: 1px solid #cbd5e1;
       border-radius: 5px;
       background-color: #f8fafc;
-      font-size: 9.5pt;
-      font-weight: bold;
-      line-height: 1.4;
+      font-size: 8.5pt;
+      font-weight: 600;
+      line-height: 1.35;
       color: #1e293b;
-      white-space: pre-wrap;
     }
     .signatures-table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 12px;
-      margin-bottom: 4px;
+      margin-top: 8px;
       border: none;
       page-break-inside: avoid;
-    }
-    .ref-footer {
-      margin-top: 6px;
-      font-size: 8.5pt;
-      font-weight: bold;
-      color: #475569;
-      text-align: left;
     }
   </style>
 </head>
@@ -4205,99 +4409,91 @@ class ReportGenerator {
     <!-- Corporate Header Text & Logo Section -->
     <table class="header-table">
       <tr>
-        <td style="width: 65%; text-align: left; vertical-align: middle;">
-          <div style="font-size: 16.5px; font-weight: bold; color: #0f172a; font-family: Arial, sans-serif;">Oman Munition Production Company</div>
-          <div style="font-size: 12.5px; font-weight: bold; color: #475569; margin-top: 2px;">QC And Engineering Department</div>
-          <div style="font-size: 11.5px; color: #64748b; margin-top: 1.5px;">Ballistic Lab Section</div>
-          <div style="font-size: 11.5px; font-style: italic; color: #64748b; margin-top: 1.5px; margin-bottom: 2px;">Final Lot Acceptance Certificate</div>
+        <td style="width: 68%; text-align: left; vertical-align: middle;">
+          <div style="font-size: 14.5px; font-weight: 800; color: #0f172a;">Oman Munition Production Company</div>
+          <div style="font-size: 11px; font-weight: 700; color: #475569; margin-top: 1px;">QC And Engineering Department &bull; Ballistic Lab Section</div>
+          <div style="font-size: 10px; font-style: italic; color: #64748b; margin-top: 1px;">Final Lot Acceptance Certificate</div>
         </td>
-        <td style="width: 35%; text-align: right; vertical-align: middle;">
+        <td style="width: 32%; text-align: right; vertical-align: middle;">
           $logoHtml
         </td>
       </tr>
     </table>
 
-    <!-- Title section with cyan #06b6d4 line -->
+    <!-- Title Block -->
     <div class="title-section">
       <h1>Final Lot Acceptance Certificate</h1>
-      <div class="caliber-subtitle">${cleanCaliber.toUpperCase()}</div>
-      <div class="lot-subtitle">Lot N.O: $cleanLotNo</div>
+      <div class="caliber-lot-bar">${cleanCaliber.toUpperCase()} &nbsp;|&nbsp; Lot No: $cleanLotNo</div>
       <div class="title-line"></div>
     </div>
 
-    <!-- Details Table -->
-    <div>
-      <h3 class="section-title">Details</h3>
-      <table class="details-table">
-        <tr>
-          <td style="width: 25%; font-weight: bold; color: #475569;">Date Completed:</td>
-          <td style="font-weight: bold; color: #0f172a;">$completedDateStr</td>
-          <td style="width: 25%; font-weight: bold; color: #475569;">Total Quantity Tested:</td>
-          <td style="font-weight: bold; color: #0f172a;">$totalQty rounds</td>
-        </tr>
-      </table>
-    </div>
+    <!-- Compact Details Strip -->
+    <table class="details-strip">
+      <tr>
+        <td style="width: 16%; font-weight: 700; color: #64748b;">Date Completed:</td>
+        <td style="width: 24%; font-weight: 800; color: #0f172a;">$completedDateStr</td>
+        <td style="width: 20%; font-weight: 700; color: #64748b;">Total Quantity Tested:</td>
+        <td style="width: 18%; font-weight: 800; color: #0f172a;">$totalQty rounds</td>
+        <td style="width: 10%; font-weight: 700; color: #64748b;">Status:</td>
+        <td style="width: 12%; text-align: right; font-weight: 800; color: $overallStatusColor;">${overallStatusText.toUpperCase()}</td>
+      </tr>
+    </table>
 
     <!-- Acceptance Test Results -->
-    <div>
-      <h3 class="section-title">Acceptance Test Results</h3>
-      <table class="results-table">
-        <thead>
-          <tr>
-            <th colspan="2" style="width: 20%; text-align: center;">Test Name</th>
-            <th style="width: 13%; text-align: center;">Sample Size</th>
-            <th style="width: 27%; text-align: center;">Results</th>
-            <th style="width: 26%; text-align: center;">Requirements</th>
-            <th style="width: 8%; text-align: center;">Status</th>
-            <th style="width: 6%; text-align: center;">Remarks</th>
-          </tr>
-        <tbody>
-${certRowsBuffer.toString()}        </tbody>
-      </table>
-    </div>
+    <h3 class="section-title">Acceptance Test Results</h3>
+    <table class="results-table">
+      <thead>
+        <tr>
+          <th colspan="2" style="width: 17.5%;">Test Name</th>
+          <th style="width: 8.5%;">Sample</th>
+          <th style="width: 30%;">Results</th>
+          <th style="width: 28%;">Requirements</th>
+          <th style="width: 9%;">Status</th>
+          <th style="width: 7%;">Remarks</th>
+        </tr>
+      </thead>
+      <tbody>
+${certRowsBuffer.toString()}      </tbody>
+    </table>
 
-    <!-- Overall Status Table (Placed ABOVE names and signatures) -->
-    <table style="width: 100%; border-collapse: collapse; margin-top: 6px; margin-bottom: 8px; border: 1.5px solid ${hasRejection ? '#fca5a5' : '#86efac'}; border-radius: 5px; background-color: ${hasRejection ? '#fef2f2' : '#f0fdf4'}; page-break-inside: avoid;">
+    <!-- Overall Lot Status + Sentencing -->
+    <table style="width: 100%; border-collapse: collapse; margin-bottom: 5px; border: 1.5px solid ${hasRejection ? '#fca5a5' : '#86efac'}; background-color: ${hasRejection ? '#fef2f2' : '#f0fdf4'}; page-break-inside: avoid;">
       <tr>
-        <td style="border: none; padding: 7px 12px; font-size: 10pt; font-weight: 800; color: #1e293b; text-align: left; text-transform: uppercase; letter-spacing: 0.4px;">
+        <td style="border: none; padding: 5px 10px; font-size: 8.8pt; font-weight: 800; color: #1e293b; text-transform: uppercase; letter-spacing: 0.3px;">
           Overall Lot Acceptance Status:
         </td>
-        <td style="border: none; padding: 7px 12px; text-align: right;">
-          <span style="display: inline-block; font-size: 10pt; font-weight: 900; color: $overallStatusColor; background-color: ${hasRejection ? '#fee2e2' : '#dcfce7'}; padding: 3.5px 14px; border-radius: 4px; border: 1px solid ${hasRejection ? '#f87171' : '#4ade80'}; letter-spacing: 0.3px;">
-            $overallStatusText
+        <td style="border: none; padding: 5px 10px; text-align: right;">
+          <span style="display: inline-block; font-size: 8.8pt; font-weight: 900; color: $overallStatusColor; background-color: ${hasRejection ? '#fee2e2' : '#dcfce7'}; padding: 2px 12px; border-radius: 4px; border: 1px solid ${hasRejection ? '#f87171' : '#4ade80'};">
+            ${overallStatusText.toUpperCase()}
           </span>
         </td>
       </tr>
     </table>
 
-    <!-- Lot Sentencing & Compliance Evaluation -->
-    <div style="margin-bottom: 8px; page-break-inside: avoid;">
-      <h3 class="section-title">Lot Sentencing &amp; Compliance Evaluation</h3>
-      <div class="sentence-box">
-        $sentenceRequirement
-      </div>
+    <div style="margin-bottom: 6px; page-break-inside: avoid;">
+      <div class="sentence-box">$sentenceRequirement</div>
     </div>
 
-    <!-- Signatures Table (Table 1 from Reference Docx) -->
-    <table class="signatures-table" style="width: 100%; border-collapse: collapse; margin-top: 10px; border: none; page-break-inside: avoid;">
+    <!-- Signatures Table -->
+    <table class="signatures-table">
       <tr>
-        <td style="width: 33.33%; border: none; padding: 4px 8px; vertical-align: bottom; text-align: center;">
+        <td style="width: 33.33%; border: none; padding: 3px 6px; vertical-align: bottom; text-align: center;">
           $inspectorSigImg
-          <div style="border-bottom: 1.2px solid #94a3b8; width: 80%; margin: 0 auto 5px auto;"></div>
-          <div style="font-size: 9pt; color: #1e293b; font-weight: bold;">Prepared By: <span style="font-weight: normal;">$inspectorName</span></div>
-          <div style="font-size: 8pt; color: #64748b; margin-top: 2px;">Ballistic Technician</div>
+          <div style="border-bottom: 1px solid #94a3b8; width: 82%; margin: 0 auto 4px auto;"></div>
+          <div style="font-size: 8.2pt; color: #1e293b; font-weight: 700;">Prepared By: <span style="font-weight: 500;">$inspectorName</span></div>
+          <div style="font-size: 7.5pt; color: #64748b; margin-top: 1px;">Ballistic Technician</div>
         </td>
-        <td style="width: 33.33%; border: none; padding: 4px 8px; vertical-align: bottom; text-align: center;">
+        <td style="width: 33.33%; border: none; padding: 3px 6px; vertical-align: bottom; text-align: center;">
           $supervisorSigImg
-          <div style="border-bottom: 1.2px solid #94a3b8; width: 80%; margin: 0 auto 5px auto;"></div>
-          <div style="font-size: 9pt; color: #1e293b; font-weight: bold;">Approved By: <span style="font-weight: normal;">$supervisorName</span></div>
-          <div style="font-size: 8pt; color: #64748b; margin-top: 2px;">Action Ballistic &amp; Engineering Supervisor</div>
+          <div style="border-bottom: 1px solid #94a3b8; width: 82%; margin: 0 auto 4px auto;"></div>
+          <div style="font-size: 8.2pt; color: #1e293b; font-weight: 700;">Approved By: <span style="font-weight: 500;">$supervisorName</span></div>
+          <div style="font-size: 7.5pt; color: #64748b; margin-top: 1px;">Action Ballistic &amp; Engineering Supervisor</div>
         </td>
-        <td style="width: 33.33%; border: none; padding: 4px 8px; vertical-align: bottom; text-align: center;">
+        <td style="width: 33.33%; border: none; padding: 3px 6px; vertical-align: bottom; text-align: center;">
           $managerSigImg
-          <div style="border-bottom: 1.2px solid #94a3b8; width: 80%; margin: 0 auto 5px auto;"></div>
-          <div style="font-size: 9pt; color: #1e293b; font-weight: bold;">Authorized By: <span style="font-weight: normal;">$managerName</span></div>
-          <div style="font-size: 8pt; color: #64748b; margin-top: 2px;">Acting QC &amp; Engineering Manager</div>
+          <div style="border-bottom: 1px solid #94a3b8; width: 82%; margin: 0 auto 4px auto;"></div>
+          <div style="font-size: 8.2pt; color: #1e293b; font-weight: 700;">Authorized By: <span style="font-weight: 500;">$managerName</span></div>
+          <div style="font-size: 7.5pt; color: #64748b; margin-top: 1px;">Acting QC &amp; Engineering Manager</div>
         </td>
       </tr>
     </table>

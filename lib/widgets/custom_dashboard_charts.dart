@@ -363,12 +363,14 @@ const List<String> allCaliberSpecifications = [
 
 class CaliberVolumeList extends StatelessWidget {
   final Map<String, int> caliberCounts;
+  final Map<String, int>? caliberLotCounts;
   final String? currentModule;
   final String? selectedTestName;
 
   const CaliberVolumeList({
     Key? key,
     required this.caliberCounts,
+    this.caliberLotCounts,
     this.currentModule,
     this.selectedTestName,
   }) : super(key: key);
@@ -376,7 +378,22 @@ class CaliberVolumeList extends StatelessWidget {
   List<String> _getDisplayCalibers() {
     final bool isComponent = currentModule == 'Component Test' || (currentModule?.toLowerCase().contains('component') ?? false);
     if (!isComponent) {
-      return allCaliberSpecifications;
+      final list = List<String>.from(allCaliberSpecifications);
+      for (final key in caliberCounts.keys) {
+        if (key.trim().isNotEmpty &&
+            !list.any((c) => c.toLowerCase() == key.toLowerCase())) {
+          list.add(key);
+        }
+      }
+      if (caliberLotCounts != null) {
+        for (final key in caliberLotCounts!.keys) {
+          if (key.trim().isNotEmpty &&
+              !list.any((c) => c.toLowerCase() == key.toLowerCase())) {
+            list.add(key);
+          }
+        }
+      }
+      return list;
     }
 
     final test = (selectedTestName ?? 'All').toLowerCase();
@@ -428,22 +445,38 @@ class CaliberVolumeList extends StatelessWidget {
       return caliberCounts[caliber]!;
     }
     final calLower = caliber.toLowerCase();
+    final bool isComponent = currentModule == 'Component Test' || (currentModule?.toLowerCase().contains('component') ?? false);
     int sum = 0;
     for (final entry in caliberCounts.entries) {
       final keyLower = entry.key.toLowerCase();
       if (keyLower == calLower) {
         sum += entry.value;
-      } else if (calLower.contains('5.56') && (keyLower == '5.56' || keyLower.contains('5.56x45') || keyLower.contains('.223'))) {
-        sum += entry.value;
-      } else if (calLower.contains('5.45') && (keyLower == '5.45' || keyLower.contains('5.45x39'))) {
-        sum += entry.value;
-      } else if (calLower.contains('7.62') && (keyLower == '7.62' || keyLower.contains('7.62x51') || keyLower.contains('.308'))) {
-        sum += entry.value;
-      } else if (calLower.contains('9mm') && (keyLower == '9mm' || keyLower.contains('9x19'))) {
-        sum += entry.value;
+      } else if (isComponent) {
+        if (calLower.contains('5.56') && (keyLower == '5.56' || keyLower.contains('5.56x45') || keyLower.contains('.223'))) {
+          sum += entry.value;
+        } else if (calLower.contains('5.45') && (keyLower == '5.45' || keyLower.contains('5.45x39'))) {
+          sum += entry.value;
+        } else if (calLower.contains('7.62') && (keyLower == '7.62' || keyLower.contains('7.62x51') || keyLower.contains('.308'))) {
+          sum += entry.value;
+        } else if (calLower.contains('9mm') && (keyLower == '9mm' || keyLower.contains('9x19'))) {
+          sum += entry.value;
+        }
       }
     }
     return sum;
+  }
+
+  int _resolveLotCount(String caliber) {
+    final map = caliberLotCounts;
+    if (map == null) return 0;
+    if (map.containsKey(caliber)) return map[caliber]!;
+    final calLower = caliber.toLowerCase();
+    for (final entry in map.entries) {
+      if (entry.key.toLowerCase() == calLower) {
+        return entry.value;
+      }
+    }
+    return 0;
   }
 
   String _resolveUnit(String caliber) {
@@ -464,6 +497,7 @@ class CaliberVolumeList extends StatelessWidget {
       itemBuilder: (context, index) {
         final caliber = displayCalibers[index];
         final count = _resolveCount(caliber);
+        final lotCount = _resolveLotCount(caliber);
         final unit = _resolveUnit(caliber);
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 7.0),
@@ -479,17 +513,43 @@ class CaliberVolumeList extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8.0),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEDF4FC),
-                  borderRadius: BorderRadius.circular(6.0),
-                  border: Border.all(color: const Color(0xFF4D99DB).withOpacity(0.4)),
-                ),
-                child: Text(
-                  '$count $unit',
-                  style: const TextStyle(color: Color(0xFF0284C7), fontSize: 11.5, fontFamily: 'JetBrainsMono', fontWeight: FontWeight.bold),
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (caliberLotCounts != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3.0),
+                      decoration: BoxDecoration(
+                        color: lotCount > 0 ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(6.0),
+                        border: Border.all(
+                          color: lotCount > 0 ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      child: Text(
+                        '$lotCount ${lotCount == 1 ? 'lot' : 'lots'}',
+                        style: TextStyle(
+                          color: lotCount > 0 ? const Color(0xFF059669) : const Color(0xFF94A3B8),
+                          fontSize: 11.0,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6.0),
+                  ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEDF4FC),
+                      borderRadius: BorderRadius.circular(6.0),
+                      border: Border.all(color: const Color(0xFF4D99DB).withValues(alpha: 0.4)),
+                    ),
+                    child: Text(
+                      '$count $unit',
+                      style: const TextStyle(color: Color(0xFF0284C7), fontSize: 11.5, fontFamily: 'JetBrainsMono', fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

@@ -19,24 +19,25 @@ function getGitHubToken() {
 const GITHUB_TOKEN = getGitHubToken();
 const OWNER = 'ahmedalbahlouli92-crypto';
 const REPO = 'FIREBASE_SERVICE_ACCOUNT_OMPC_BALLISTIC_AERODATA';
-const TAG_NAME = 'v2.0.13';
-const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.13 (Auto-Extract Fix, Year/Caliber Inspection Log, Component Calibers & Certificate Layout)';
-const BODY = `## OMPC Ballistic AeroData v2.0.9
+const TAG_NAME = 'v2.0.14';
+const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.14 (Modern Executive UI, Day/Week/Month/Year Activity, Lots by Caliber, Compact SPC & Rule-Aligned Certificate)';
+const BODY = `## OMPC Ballistic AeroData v2.0.14
 
-Enterprise ballistic quality suite update featuring dedicated 3-caliber component volume analytics on dashboard, product-only lot filtering in Lot Acceptance, and caliber volume export de-duplication:
+Major UX & analytical modernization across Dashboard, Inspection Logs, Log Entry, SPC Matrix, and Final Lot Acceptance Certificate:
 
 ### Key Enhancements & Features:
-1. **Component Test Caliber Volume on Dashboard (3 Calibers Only)**:
-   - "Tested Component Caliber Volume" card on dashboard now strictly presents the 3 component caliber specifications (5.56 / 5.45, 7.62, and 9mm).
-   - Displayed and counted directly based on submitted tests in Component Test module.
-   - Primer tests are categorized and counted as \`primed cases\` (e.g. \`5.56 primed cases\`, \`7.62 primed cases\`, \`9mm primed cases\`).
-   - Bullet component tests are categorized and counted as \`bullet\` (e.g. \`5.56 bullet\`, \`7.62 bullet\`, \`9mm bullet\`).
-2. **Lot Acceptance Dashboard Product Lot Number Isolation**:
-   - The LOT NUMBER filter dropdown in the Lot Acceptance dashboard now strictly lists finished product ammunition lots.
-   - Component primer and propellant lot numbers are excluded from product lot filtering.
-3. **Caliber Volume Export De-duplication**:
-   - Resolved dual-entry duplication during export where calibers were listed under both raw and resolved names (e.g. \`5.56 primed cases\` and \`5.56\`).
-   - Exports now output clean single totals with accurate percentage shares.
+1. **Modern Executive Light Dashboard & Tabbed Workspace**:
+   - Crisp light canvas (#F4F7FB), unified single filter bar, and inline segmented workspace tabs (Overview | SPC Matrix | Distribution & Logs).
+2. **Tests Performed Activity (Day / Week / Month / Year) + Test-Type Breakdown**:
+   - Interactive 4-period cadence strip showing tests performed, rounds tested, pass rate, and clickable color-coded test-type chips (EPVAT, Accuracy, Function, Waterproof, Extraction, Stress, Terminal, etc.).
+3. **Lot Acceptance — Lots Tested by Caliber**:
+   - Displays unique production lot counts per caliber family and exact specification (5.56 SS109, .223 55gr, .223 69gr, 5.45, 7.62, 9mm) plus inline lot badges in Tested Caliber Volume.
+4. **Analyzed & Compact Inspection Logs**:
+   - Single-row telemetry & clickable test-type ribbon with expandable 4-card breakdown, merged header/workflow bar, and maximized log table viewport.
+5. **Modernized Log Entry & Ultra-Compact Light SPC Matrix**:
+   - Clean slate inputs, structured Trial Identity / Test Parameters sections, and a compact 2-row light-themed SPC toolbar giving maximum space to SPC graphs.
+6. **Rule-Aligned 1-Page Final Lot Acceptance Certificate**:
+   - Pulls active caliber rules from Controls for all 8 tests, isolates EPVAT +21 °C / +52 °C / -54 °C criteria with 1-to-1 labeled results & requirements, and fits cleanly on 1 A4 page.
 `;
 
 function request(options, postData) {
@@ -146,7 +147,7 @@ async function main() {
     { name: 'OMPC_Ballistic_AeroData.exe', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.exe' },
     { name: 'OMPC_Ballistic_AeroData_Portable.zip', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_Portable.zip' },
     { name: 'Force_Unlock_All.bat', path: 'C:\\Users\\user\\Desktop\\Force_Unlock_All.bat' },
-    { name: 'OMPC_Ballistic_AeroData_v2.0.13.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.13.apk' },
+    { name: 'OMPC_Ballistic_AeroData_v2.0.14.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.14.apk' },
     { name: 'OMPC_Ballistic_AeroData.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.apk' },
     { name: 'supabase_tables_setup.sql', path: path.join(__dirname, '..', 'supabase_tables_setup.sql') }
   ];

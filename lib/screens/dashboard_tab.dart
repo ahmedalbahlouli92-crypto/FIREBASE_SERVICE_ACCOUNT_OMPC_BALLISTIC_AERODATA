@@ -3,7 +3,7 @@ import 'package:intl/intl.dart';
 import '../models/ballistic_record.dart';
 import '../widgets/custom_dashboard_charts.dart';
 import '../widgets/trend_chart.dart';
-import '../widgets/modern_analytics_card.dart';
+import '../widgets/dashboard_modern_widgets.dart';
 import '../services/report_helper.dart';
 import '../services/report_generator.dart';
 import '../services/svg_chart_generator.dart';
@@ -27,8 +27,24 @@ class DashboardTab extends StatefulWidget {
   State<DashboardTab> createState() => _DashboardTabState();
 }
 
+class _CadenceStats {
+  final int tests;
+  final int rounds;
+  final int passed;
+  final Map<String, int> testTypeCounts;
+
+  const _CadenceStats({
+    required this.tests,
+    required this.rounds,
+    required this.passed,
+    this.testTypeCounts = const {},
+  });
+
+  double get passRate => tests > 0 ? (passed / tests) * 100.0 : 0.0;
+}
+
 class _DashboardTabState extends State<DashboardTab> {
-  String _dashboardViewMode = 'Overall'; // 'Overall' | 'By Test Type' | 'By Caliber'
+  // Unified global filters controlling the entire dashboard workspace
   String _selectedTime = 'Overall';
   String _selectedShift = 'All Shifts';
   DateTimeRange? _customDateRange;
@@ -36,34 +52,13 @@ class _DashboardTabState extends State<DashboardTab> {
   String _selectedCaliber = 'All';
   String _selectedTestName = 'All';
 
-  // Sectional independent filters (multi-level filtering)
-  String _analyticsCaliber = 'All';
-  String _analyticsTestName = 'All';
-  String _analyticsLot = 'Overall';
-  String _analyticsShift = 'All Shifts';
-  String _analyticsTime = 'Overall';
-
-  String _overviewCaliber = 'All';
-  String _overviewTestName = 'All';
-  String _overviewLot = 'Overall';
-  String _overviewTime = 'Overall';
-
-  String _spcCaliber = 'All';
-  String _spcTestName = 'All';
-  String _spcLot = 'Overall';
-  String _spcTime = 'Overall';
-
-  String _boxCaliber = 'All';
-  String _boxTestName = 'All';
-  String _boxLot = 'Overall';
-
-  bool _isAnalyticsMinimized = true;
-  bool _isOverviewChartsMinimized = true;
-  bool _isBoxPlotMinimized = true;
-  bool _isRecentLogsMinimized = true;
-  bool _isSpcMaximized = true;
+  // Workspace segmented tab: 0 = Overview & Volume, 1 = SPC Matrix, 2 = Distribution & Logs
+  int _activeWorkspaceTab = 0;
+  bool _isSpcMaximized = false;
 
   int? _selectedLotYear;
+
+  static final NumberFormat _intFmt = NumberFormat('#,###');
 
   static int? extractLotYear(String lotNo, [String? timestamp]) {
     final clean = lotNo.trim();
@@ -111,40 +106,9 @@ class _DashboardTabState extends State<DashboardTab> {
         _selectedTestName = 'All';
         _selectedCaliber = 'All';
         _selectedLot = 'Overall';
-        _spcTestName = 'All';
-        _spcCaliber = 'All';
-        _spcLot = 'Overall';
-        _analyticsTestName = 'All';
-        _analyticsCaliber = 'All';
-        _analyticsLot = 'Overall';
-        _overviewTestName = 'All';
-        _overviewCaliber = 'All';
-        _overviewLot = 'Overall';
-        _boxTestName = 'All';
-        _boxCaliber = 'All';
-        _boxLot = 'Overall';
+        _activeWorkspaceTab = 0;
       });
     }
-  }
-
-  Widget _buildMinimizedBadge(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(6.0),
-        border: Border.all(color: color.withOpacity(0.35), width: 1.0),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontSize: 11.0,
-          fontWeight: FontWeight.bold,
-          fontFamily: 'sans-serif',
-        ),
-      ),
-    );
   }
 
   String _formatDate(DateTime d) {
@@ -158,12 +122,22 @@ class _DashboardTabState extends State<DashboardTab> {
       if (t.contains('/')) {
         final parts = t.split(' ');
         final dateParts = parts[0].split('/');
-        final month = int.parse(dateParts[0]);
-        final day = int.parse(dateParts[1]);
-        final year = int.parse(dateParts[2]);
-        return DateTime(year, month, day);
+        if (dateParts.length >= 3) {
+          int p0 = int.parse(dateParts[0]);
+          int p1 = int.parse(dateParts[1]);
+          int year = int.parse(dateParts[2]);
+          if (year < 100) year += 2000;
+          // Default M/d/yyyy, fall back to d/M/yyyy if first part > 12
+          final int month = p0 > 12 ? p1 : p0;
+          final int day = p0 > 12 ? p0 : p1;
+          return DateTime(year, month, day);
+        }
       }
       if (t.contains('-')) {
+        final iso = DateTime.tryParse(t);
+        if (iso != null) {
+          return DateTime(iso.year, iso.month, iso.day);
+        }
         final parts = t.split(' ');
         final dateParts = parts[0].split('-');
         if (dateParts.length >= 3) {
@@ -181,6 +155,58 @@ class _DashboardTabState extends State<DashboardTab> {
     } catch (e) {
       return null;
     }
+  }
+
+  DateTime? _resolveRecordDate(BallisticRecord r) {
+    return parseTimestamp(r.timestamp) ?? parseTimestamp(r.testTime);
+  }
+
+  bool _matchesTimePeriod(DateTime? d, String time, DateTime now, DateTimeRange? customRange) {
+    if (time == 'Overall') return true;
+    if (d == null) return false;
+    final today = DateTime(now.year, now.month, now.day);
+    final recDay = DateTime(d.year, d.month, d.day);
+    if (time == 'Daily') {
+      return recDay.year == today.year && recDay.month == today.month && recDay.day == today.day;
+    } else if (time == 'Weekly') {
+      final diff = today.difference(recDay).inDays;
+      return diff >= 0 && diff <= 6;
+    } else if (time == 'Monthly') {
+      return recDay.year == today.year && recDay.month == today.month;
+    } else if (time == 'Yearly') {
+      return recDay.year == today.year;
+    } else if (time == 'Custom Range' && customRange != null) {
+      final start = DateTime(customRange.start.year, customRange.start.month, customRange.start.day);
+      final end = DateTime(customRange.end.year, customRange.end.month, customRange.end.day, 23, 59, 59);
+      return (recDay.isAfter(start) || recDay.isAtSameMomentAs(start)) &&
+          (recDay.isBefore(end) || recDay.isAtSameMomentAs(end));
+    }
+    return true;
+  }
+
+  _CadenceStats _computeCadenceStats(List<BallisticRecord> source, String period, DateTime now) {
+    int tests = 0;
+    int rounds = 0;
+    int passed = 0;
+    final Map<String, int> typeCounts = {};
+    for (final r in source) {
+      final d = _resolveRecordDate(r);
+      if (_matchesTimePeriod(d, period, now, null)) {
+        tests++;
+        rounds += r.produced;
+        if (r.status == 'Approved' || r.status == 'Approved with condition') {
+          passed++;
+        }
+        final tName = r.testName.trim().isNotEmpty ? r.testName.trim() : 'Other';
+        typeCounts[tName] = (typeCounts[tName] ?? 0) + 1;
+      }
+    }
+    return _CadenceStats(
+      tests: tests,
+      rounds: rounds,
+      passed: passed,
+      testTypeCounts: typeCounts,
+    );
   }
 
   List<BallisticRecord> _applyRecordFilters({
@@ -201,39 +227,8 @@ class _DashboardTabState extends State<DashboardTab> {
     }
 
     final now = DateTime.now();
-    if (time == 'Daily') {
-      res = res.where((r) {
-        final d = parseTimestamp(r.timestamp);
-        if (d == null) return false;
-        return d.year == now.year && d.month == now.month && d.day == now.day;
-      }).toList();
-    } else if (time == 'Weekly') {
-      res = res.where((r) {
-        final d = parseTimestamp(r.timestamp);
-        if (d == null) return false;
-        return now.difference(d).inDays <= 7;
-      }).toList();
-    } else if (time == 'Monthly') {
-      res = res.where((r) {
-        final d = parseTimestamp(r.timestamp);
-        if (d == null) return false;
-        return now.difference(d).inDays <= 30;
-      }).toList();
-    } else if (time == 'Yearly') {
-      res = res.where((r) {
-        final d = parseTimestamp(r.timestamp);
-        if (d == null) return false;
-        return d.year == now.year;
-      }).toList();
-    } else if (time == 'Custom Range' && customRange != null) {
-      final start = DateTime(customRange.start.year, customRange.start.month, customRange.start.day);
-      final end = DateTime(customRange.end.year, customRange.end.month, customRange.end.day, 23, 59, 59);
-      res = res.where((r) {
-        final d = parseTimestamp(r.timestamp);
-        if (d == null) return false;
-        return (d.isAfter(start) || d.isAtSameMomentAs(start)) &&
-               (d.isBefore(end) || d.isAtSameMomentAs(end));
-      }).toList();
+    if (time != 'Overall') {
+      res = res.where((r) => _matchesTimePeriod(_resolveRecordDate(r), time, now, customRange)).toList();
     }
 
     if (lot != 'Overall' && lot != 'All') {
@@ -274,55 +269,6 @@ class _DashboardTabState extends State<DashboardTab> {
     }
 
     return res;
-  }
-
-  Widget _buildSectionFilterBar({
-    required String title,
-    required List<Widget> filters,
-    required VoidCallback onResetToGlobal,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12.0),
-      padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F6FB),
-        borderRadius: BorderRadius.circular(10.0),
-        border: Border.all(color: const Color(0xFFD6E4F0)),
-      ),
-      child: Wrap(
-        spacing: 12.0,
-        runSpacing: 10.0,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.tune_rounded, size: 16.0, color: Color(0xFF0284C7)),
-              const SizedBox(width: 6.0),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0C2A4D),
-                ),
-              ),
-            ],
-          ),
-          ...filters,
-          OutlinedButton.icon(
-            onPressed: onResetToGlobal,
-            icon: const Icon(Icons.sync_rounded, size: 13.0, color: Color(0xFF64748B)),
-            label: const Text('Sync with Global', style: TextStyle(fontSize: 11.0, color: Color(0xFF64748B), fontWeight: FontWeight.bold)),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
-              side: const BorderSide(color: Color(0xFFCBD5E1)),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -417,15 +363,6 @@ class _DashboardTabState extends State<DashboardTab> {
     if (_selectedTestName != 'All' && !availableTestTypes.contains(_selectedTestName)) {
       _selectedTestName = 'All';
     }
-    if (_spcTestName != 'All' && !availableTestTypes.contains(_spcTestName)) {
-      _spcTestName = 'All';
-    }
-    if (_analyticsTestName != 'All' && !availableTestTypes.contains(_analyticsTestName)) {
-      _analyticsTestName = 'All';
-    }
-    if (_overviewTestName != 'All' && !availableTestTypes.contains(_overviewTestName)) {
-      _overviewTestName = 'All';
-    }
 
     const timeOptions = [
       'Overall',
@@ -449,197 +386,82 @@ class _DashboardTabState extends State<DashboardTab> {
       _selectedShift = 'All Shifts';
     }
 
-    // Filter records
-    List<BallisticRecord> filtered = baseRecords;
-
-    // 1. Shift Filter
-    if (_selectedShift == 'Morning' || _selectedShift == 'Day Shift') {
-      filtered = filtered.where((r) => r.shift.trim().toLowerCase() == 'morning' || r.shift.trim().toLowerCase() == 'day').toList();
-    } else if (_selectedShift == 'Afternoon' || _selectedShift == 'Night Shift') {
-      filtered = filtered.where((r) => r.shift.trim().toLowerCase() == 'afternoon' || r.shift.trim().toLowerCase() == 'night').toList();
-    }
-
-    // 2. Time Filter
     final now = DateTime.now();
-    if (_selectedTime == 'Daily') {
-      filtered = filtered.where((r) {
-        final d = parseTimestamp(r.timestamp);
-        if (d == null) return false;
-        return d.year == now.year && d.month == now.month && d.day == now.day;
-      }).toList();
-    } else if (_selectedTime == 'Weekly') {
-      filtered = filtered.where((r) {
-        final d = parseTimestamp(r.timestamp);
-        if (d == null) return false;
-        return now.difference(d).inDays <= 7;
-      }).toList();
-    } else if (_selectedTime == 'Monthly') {
-      filtered = filtered.where((r) {
-        final d = parseTimestamp(r.timestamp);
-        if (d == null) return false;
-        return now.difference(d).inDays <= 30;
-      }).toList();
-    } else if (_selectedTime == 'Yearly') {
-      filtered = filtered.where((r) {
-        final d = parseTimestamp(r.timestamp);
-        if (d == null) return false;
-        return d.year == now.year;
-      }).toList();
-    } else if (_selectedTime == 'Custom Range' && _customDateRange != null) {
-      final start = DateTime(_customDateRange!.start.year, _customDateRange!.start.month, _customDateRange!.start.day);
-      final end = DateTime(_customDateRange!.end.year, _customDateRange!.end.month, _customDateRange!.end.day, 23, 59, 59);
-      filtered = filtered.where((r) {
-        final d = parseTimestamp(r.timestamp);
-        if (d == null) return false;
-        return (d.isAfter(start) || d.isAtSameMomentAs(start)) &&
-               (d.isBefore(end) || d.isAtSameMomentAs(end));
-      }).toList();
-    }
 
-    // 3. Lot Filter
-    if (_selectedLot != 'Overall') {
-      if (isLotAcceptance) {
-        filtered = filtered.where((r) => r.lotNo.trim() == _selectedLot).toList();
-      } else if (widget.currentModule == 'Daily Test' || widget.currentModule == 'Daily Test Report') {
-        filtered = filtered.where((r) => r.hopperNo.trim() == _selectedLot || r.lotNo.trim() == _selectedLot).toList();
-      } else {
-        filtered = filtered.where((r) =>
-          r.lotNo.trim() == _selectedLot ||
-          r.primerLot.trim() == _selectedLot ||
-          r.propellantLot.trim() == _selectedLot ||
-          r.hopperNo.trim() == _selectedLot
-        ).toList();
-      }
-    }
-
-    // 4. Caliber Filter
-    if (_selectedCaliber != 'All') {
-      filtered = filtered.where((r) => r.caliber == _selectedCaliber || ReportGenerator.isSameCaliberGroup(r.caliber, _selectedCaliber)).toList();
-    }
-
-    // 5. Test Name Filter
-    if (_selectedTestName != 'All') {
-      filtered = filtered.where((r) {
-        final rTest = r.testName.trim().toLowerCase();
-        final sTest = _selectedTestName.trim().toLowerCase();
-        return rTest == sTest ||
-            (rTest.contains('epvat') && sTest.contains('epvat')) ||
-            (rTest.contains('waterproof') && sTest.contains('waterproof')) ||
-            (rTest.contains('accuracy') && sTest.contains('accuracy')) ||
-            (rTest.contains('stress') && sTest.contains('stress')) ||
-            (rTest.contains('primer') && sTest.contains('primer')) ||
-            (rTest.contains('propellant') && sTest.contains('propellant')) ||
-            (rTest.contains('function') && sTest.contains('function')) ||
-            (rTest.contains('extraction') && sTest.contains('extraction')) ||
-            (rTest.contains('terminal') && sTest.contains('terminal')) ||
-            ((rTest.contains('firing rate') || rTest.contains('cyclic')) && (sTest.contains('firing rate') || sTest.contains('cyclic')));
-      }).toList();
-    }
-
-    // Sectional independent filtered record sets
-    final analyticsFiltered = _applyRecordFilters(
+    // Base records filtered by Shift, Lot, Caliber, and Test Type (excluding Time Range)
+    // Used to compute the live Day / Week / Month / Year Activity Cadence cards
+    final List<BallisticRecord> cadenceBase = _applyRecordFilters(
       source: baseRecords,
-      shift: _analyticsShift,
-      time: _analyticsTime,
-      lot: _analyticsLot,
-      caliber: _analyticsCaliber,
-      testName: _analyticsTestName,
+      shift: _selectedShift,
+      time: 'Overall',
+      lot: _selectedLot,
+      caliber: _selectedCaliber,
+      testName: _selectedTestName,
     );
 
-    int analyticsTotalRounds = 0;
-    int analyticsTotalDefects = 0;
-    int analyticsPassCount = 0;
-    int analyticsCondCount = 0;
-    int analyticsRejectCount = 0;
-    int analyticsRetestCount = 0;
-    final Map<String, int> analyticsCaliberCounts = {};
+    final dailyStats = _computeCadenceStats(cadenceBase, 'Daily', now);
+    final weeklyStats = _computeCadenceStats(cadenceBase, 'Weekly', now);
+    final monthlyStats = _computeCadenceStats(cadenceBase, 'Monthly', now);
+    final yearlyStats = _computeCadenceStats(cadenceBase, 'Yearly', now);
 
-    for (var r in analyticsFiltered) {
-      analyticsTotalRounds += r.produced;
-      analyticsTotalDefects += r.defects;
-      final calKey = widget.currentModule == 'Component Test'
-          ? ReportGenerator.resolveCaliberVolumeName(r, widget.currentModule)
-          : ReportGenerator.normalizeCaliberGroup(r.caliber);
-      analyticsCaliberCounts[calKey] = (analyticsCaliberCounts[calKey] ?? 0) + r.produced;
+    final List<CadencePeriodData> cadencePeriods = [
+      CadencePeriodData(
+        timeFilterKey: 'Daily',
+        label: 'TODAY',
+        sublabel: DateFormat('MMM d').format(now),
+        testsCount: dailyStats.tests,
+        roundsCount: dailyStats.rounds,
+        passedCount: dailyStats.passed,
+        accentColor: const Color(0xFF0284C7),
+        icon: Icons.today_rounded,
+        testTypeBreakdown: dailyStats.testTypeCounts,
+      ),
+      CadencePeriodData(
+        timeFilterKey: 'Weekly',
+        label: 'THIS WEEK',
+        sublabel: '7d',
+        testsCount: weeklyStats.tests,
+        roundsCount: weeklyStats.rounds,
+        passedCount: weeklyStats.passed,
+        accentColor: const Color(0xFF6366F1),
+        icon: Icons.date_range_rounded,
+        testTypeBreakdown: weeklyStats.testTypeCounts,
+      ),
+      CadencePeriodData(
+        timeFilterKey: 'Monthly',
+        label: 'THIS MONTH',
+        sublabel: DateFormat('MMM yyyy').format(now),
+        testsCount: monthlyStats.tests,
+        roundsCount: monthlyStats.rounds,
+        passedCount: monthlyStats.passed,
+        accentColor: const Color(0xFF0D9488),
+        icon: Icons.calendar_month_rounded,
+        testTypeBreakdown: monthlyStats.testTypeCounts,
+      ),
+      CadencePeriodData(
+        timeFilterKey: 'Yearly',
+        label: 'THIS YEAR',
+        sublabel: '${now.year}',
+        testsCount: yearlyStats.tests,
+        roundsCount: yearlyStats.rounds,
+        passedCount: yearlyStats.passed,
+        accentColor: const Color(0xFFD97706),
+        icon: Icons.event_note_rounded,
+        testTypeBreakdown: yearlyStats.testTypeCounts,
+      ),
+    ];
 
-      if (r.status == 'Approved') {
-        analyticsPassCount++;
-      } else if (r.status == 'Approved with condition') {
-        analyticsCondCount++;
-      } else if (r.status == 'Rejected') {
-        analyticsRejectCount++;
-      } else if (r.status == 'Retest') {
-        analyticsRetestCount++;
-      }
-    }
-
-    final double analyticsYieldRate = analyticsTotalRounds > 0
-        ? (((analyticsTotalRounds - analyticsTotalDefects) / analyticsTotalRounds) * 100.0)
-        : 100.0;
-
-    String analyticsTopCaliber = '';
-    int analyticsTopCaliberRounds = 0;
-    for (final entry in analyticsCaliberCounts.entries) {
-      if (entry.value > analyticsTopCaliberRounds) {
-        analyticsTopCaliberRounds = entry.value;
-        analyticsTopCaliber = entry.key;
-      }
-    }
-    final int analyticsActiveCalibersCount = analyticsCaliberCounts.values.where((c) => c > 0).length;
-
-    final overviewFiltered = _applyRecordFilters(
+    // Unified filtered dataset driving KPIs, charts, SPC Matrix, Box Plot, and Recent Logs
+    final List<BallisticRecord> filtered = _applyRecordFilters(
       source: baseRecords,
-      time: _overviewTime,
-      lot: _overviewLot,
-      caliber: _overviewCaliber,
-      testName: _overviewTestName,
+      shift: _selectedShift,
+      time: _selectedTime,
+      customRange: _customDateRange,
+      lot: _selectedLot,
+      caliber: _selectedCaliber,
+      testName: _selectedTestName,
     );
 
-    final Map<String, int> overviewCaliberCounts = {};
-    final Map<String, int> overviewStatusCounts = {
-      'Approved': 0,
-      'Pending Review': 0,
-      'Rejected': 0,
-      'Retest': 0,
-      'Approved with condition': 0,
-    };
-    int overviewTotalRounds = 0;
-    int overviewTotalDefects = 0;
-
-    for (var r in overviewFiltered) {
-      overviewTotalRounds += r.produced;
-      overviewTotalDefects += r.defects;
-      final calKey = widget.currentModule == 'Component Test'
-          ? ReportGenerator.resolveCaliberVolumeName(r, widget.currentModule)
-          : ReportGenerator.normalizeCaliberGroup(r.caliber);
-      overviewCaliberCounts[calKey] = (overviewCaliberCounts[calKey] ?? 0) + r.produced;
-      if (overviewStatusCounts.containsKey(r.status)) {
-        overviewStatusCounts[r.status] = (overviewStatusCounts[r.status] ?? 0) + 1;
-      } else {
-        overviewStatusCounts[r.status] = 1;
-      }
-    }
-
-    final double overviewYieldRate = overviewTotalRounds > 0
-        ? (((overviewTotalRounds - overviewTotalDefects) / overviewTotalRounds) * 100.0)
-        : 100.0;
-
-    final spcFiltered = _applyRecordFilters(
-      source: baseRecords,
-      time: _spcTime,
-      lot: _spcLot,
-      caliber: _spcCaliber,
-      testName: _spcTestName,
-    );
-
-    final boxFiltered = _applyRecordFilters(
-      source: baseRecords,
-      lot: _boxLot,
-      caliber: _boxCaliber,
-      testName: _boxTestName,
-    );
-
-    // Calculate metrics
     int totalRounds = 0;
     int totalDefects = 0;
     int passCount = 0;
@@ -655,7 +477,7 @@ class _DashboardTabState extends State<DashboardTab> {
       'Approved with condition': 0,
     };
 
-    for (var r in filtered) {
+    for (final r in filtered) {
       totalRounds += r.produced;
       totalDefects += r.defects;
 
@@ -693,20 +515,91 @@ class _DashboardTabState extends State<DashboardTab> {
         topCaliber = entry.key;
       }
     }
-    final int activeCalibersCount = caliberCounts.values.where((c) => c > 0).length;
 
-    // Lot Acceptance tests based on filtered records
-    final lotAcceptanceRecords = filtered
-        .where((r) => r.module == 'Lot Acceptance Test' || r.lotNo.trim().isNotEmpty)
-        .toList();
-    final Set<String> lotAcceptanceLots = lotAcceptanceRecords
-        .map((r) => r.lotNo.trim())
-        .where((l) => l.isNotEmpty)
-        .toSet();
-    final int lotAcceptanceTestsCount = lotAcceptanceRecords.length;
-    final int lotAcceptanceLotsCount = lotAcceptanceLots.length;
+    // Lot Acceptance: count unique production lots per caliber specification
+    String resolveMajorCaliber(String cal) {
+      final lower = cal.toLowerCase();
+      if (lower.contains('5.45')) return '5.45';
+      if (lower.contains('5.56') || lower.contains('223') || lower.contains('ss109') || lower.contains('m193') || lower.contains('m200')) return '5.56';
+      if (lower.contains('7.62') || lower.contains('308') || lower.contains('m80') || lower.contains('m82')) return '7.62';
+      if (lower.contains('9x19') || lower.contains('9mm') || lower.contains('para') || lower.contains('luger')) return '9mm';
+      return 'Other';
+    }
 
-    // Recent logs for table (show all matched logs if a lot is selected, otherwise limit to 5, sorted newest first)
+    final Map<String, int> caliberLotCounts = {};
+    final List<CaliberLotSummary> lotByCaliberSummaries = [];
+    if (isLotAcceptance) {
+      // Filtered lot counts for the Tested Caliber Volume list
+      final Map<String, Set<String>> filteredLotsByCal = {};
+      for (final r in filtered) {
+        final lot = r.lotNo.trim();
+        if (lot.isEmpty) continue;
+        final calKey = ReportGenerator.normalizeCaliberGroup(r.caliber);
+        filteredLotsByCal.putIfAbsent(calKey, () => <String>{}).add(lot);
+      }
+      for (final entry in filteredLotsByCal.entries) {
+        caliberLotCounts[entry.key] = entry.value.length;
+      }
+
+      // Breakdown across all calibers (excluding _selectedCaliber so clicking a card lets you switch)
+      final lotBreakdownBase = _applyRecordFilters(
+        source: baseRecords,
+        shift: _selectedShift,
+        time: _selectedTime,
+        customRange: _customDateRange,
+        lot: _selectedLot,
+        caliber: 'All',
+        testName: _selectedTestName,
+      );
+      final Map<String, Set<String>> lotsMap = {};
+      final Map<String, int> testsMap = {};
+      final Map<String, int> roundsMap = {};
+      final Map<String, Map<String, int>> testTypesByCal = {};
+      for (final r in lotBreakdownBase) {
+        final lot = r.lotNo.trim();
+        if (lot.isEmpty) continue;
+        final calKey = ReportGenerator.normalizeCaliberGroup(r.caliber);
+        lotsMap.putIfAbsent(calKey, () => <String>{}).add(lot);
+        testsMap[calKey] = (testsMap[calKey] ?? 0) + 1;
+        roundsMap[calKey] = (roundsMap[calKey] ?? 0) + r.produced;
+        final tName = r.testName.trim().isNotEmpty ? r.testName.trim() : 'Other';
+        final calTypes = testTypesByCal.putIfAbsent(calKey, () => <String, int>{});
+        calTypes[tName] = (calTypes[tName] ?? 0) + 1;
+      }
+      const majorOrder = {'5.56': 0, '5.45': 1, '7.62': 2, '9mm': 3, 'Other': 4};
+      for (final entry in lotsMap.entries) {
+        final sortedLots = entry.value.toList()..sort();
+        lotByCaliberSummaries.add(
+          CaliberLotSummary(
+            caliberSpec: entry.key,
+            majorCaliber: resolveMajorCaliber(entry.key),
+            lotCount: sortedLots.length,
+            testsCount: testsMap[entry.key] ?? 0,
+            roundsCount: roundsMap[entry.key] ?? 0,
+            lotNumbers: sortedLots,
+            testTypeBreakdown: testTypesByCal[entry.key] ?? const {},
+          ),
+        );
+      }
+      lotByCaliberSummaries.sort((a, b) {
+        final ma = majorOrder[a.majorCaliber] ?? 99;
+        final mb = majorOrder[b.majorCaliber] ?? 99;
+        if (ma != mb) return ma.compareTo(mb);
+        final byCount = b.lotCount.compareTo(a.lotCount);
+        if (byCount != 0) return byCount;
+        return a.caliberSpec.compareTo(b.caliberSpec);
+      });
+    }
+
+    // Active filters counter for clean Reset badge
+    int activeFilterCount = 0;
+    if (_selectedShift != 'All Shifts') activeFilterCount++;
+    if (_selectedTime != 'Overall') activeFilterCount++;
+    if (_selectedCaliber != 'All') activeFilterCount++;
+    if (_selectedTestName != 'All') activeFilterCount++;
+    if (_selectedLot != 'Overall') activeFilterCount++;
+
+    // Recent logs sorted newest first
     final sortedFiltered = List<BallisticRecord>.from(filtered)
       ..sort((a, b) {
         try {
@@ -719,195 +612,265 @@ class _DashboardTabState extends State<DashboardTab> {
       });
     final recentRecords = _selectedLot != 'Overall'
         ? sortedFiltered
-        : sortedFiltered.take(5).toList();
+        : sortedFiltered.take(10).toList();
+
+    final String dashboardTitle = widget.currentModule == 'Daily Test'
+        ? 'Daily Test Dashboard'
+        : (widget.currentModule == 'Component Test'
+            ? 'Component Test Dashboard'
+            : 'Lot Acceptance Dashboard');
 
     return Container(
-      color: const Color(0xFFC4D6EC), // Low-glare mid-tone blue-gray surface background (#c4d6ec)
+      color: const Color(0xFFF4F7FB), // Crisp executive slate-white canvas
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 20.0),
+        padding: const EdgeInsets.fromLTRB(4.0, 2.0, 4.0, 16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header Row with Prominent Action Button and Clean Sans-Serif Typography
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 4.0,
-                            height: 28.0,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF4D99DB), // Vibrant sky blue structural highlight
-                              borderRadius: BorderRadius.circular(2.0),
-                            ),
-                          ),
-                          const SizedBox(width: 10.0),
-                          Expanded(
-                            child: Text(
-                              widget.currentModule == 'Daily Test'
-                                  ? 'Daily Test Dashboard'
-                                  : (widget.currentModule == 'Component Test'
-                                      ? 'Component Test Dashboard'
-                                      : 'Lot Acceptance Dashboard'),
-                              style: const TextStyle(
-                                fontSize: 26.0,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF0F172A),
-                                fontFamily: 'sans-serif',
-                                letterSpacing: -0.6,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                            ),
-                          ),
-                        ],
+            // ── 1. Compact Combined Header + Inline Workspace Tabs + Actions ─
+            LayoutBuilder(
+              builder: (context, headerConstraints) {
+                final bool isNarrow = headerConstraints.maxWidth < 1120;
+
+                final titleGroup = Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7.0),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF0284C7), Color(0xFF0EA5E9)],
+                        ),
+                        borderRadius: BorderRadius.circular(9.0),
                       ),
-                      const SizedBox(height: 6.0),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 14.0),
-                        child: Text(
-                          'Real-time ballistic quality telemetry, batch yield intelligence, and compliance diagnostics',
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            color: Color(0xFF475569),
-                            fontFamily: 'sans-serif',
-                            fontWeight: FontWeight.w500,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
+                      child: const Icon(Icons.analytics_rounded, color: Colors.white, size: 17.0),
+                    ),
+                    const SizedBox(width: 9.0),
+                    Flexible(
+                      child: Text(
+                        dashboardTitle,
+                        style: const TextStyle(
+                          fontSize: 17.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                          letterSpacing: -0.3,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    ),
+                    const SizedBox(width: 8.0),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 2.5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE0F2FE),
+                        borderRadius: BorderRadius.circular(16.0),
+                        border: Border.all(color: const Color(0xFFBAE6FD)),
+                      ),
+                      child: Text(
+                        isLotAcceptance
+                            ? '$effectiveLotYear • ${_intFmt.format(filtered.length)}'
+                            : '${_intFmt.format(filtered.length)} tests',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0369A1),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 16.0),
-                Wrap(
-                  spacing: 10.0,
-                  runSpacing: 8.0,
+                    ),
+                  ],
+                );
+
+                final tabsWidget = DashboardSegmentedTabBar(
+                  activeIndex: _activeWorkspaceTab,
+                  totalTestsCount: filtered.length,
+                  recentLogsCount: recentRecords.length,
+                  onTabChanged: (idx) => setState(() => _activeWorkspaceTab = idx),
+                );
+
+                final actionsWidget = Wrap(
+                  spacing: 7.0,
+                  runSpacing: 6.0,
                   alignment: WrapAlignment.end,
                   children: [
                     ElevatedButton.icon(
                       onPressed: () => _showExportScopeDialog(context, widget.records, uniqueCalibers),
-                      icon: const Icon(Icons.download_rounded, size: 17.0),
+                      icon: const Icon(Icons.download_rounded, size: 14.5),
                       label: const Text(
-                        'Export Dashboard Report',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.0,
-                          fontFamily: 'sans-serif',
-                          letterSpacing: 0.2,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF4D99DB), // Vibrant sky blue accent
-                        foregroundColor: Colors.white,
-                        elevation: 3.0,
-                        shadowColor: const Color(0x604D99DB),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.0)),
-                        padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 14.0),
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: () => _showLotHopperComparisonDialog(context, uniqueLots, baseRecords),
-                      icon: const Icon(Icons.compare_arrows_rounded, size: 17.0),
-                      label: Text(
-                        widget.currentModule == 'Daily Test' ? 'Compare Hoppers' : 'Compare Lots',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.0,
-                          fontFamily: 'sans-serif',
-                          letterSpacing: 0.2,
-                        ),
+                        'Export',
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11.5),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF0284C7),
                         foregroundColor: Colors.white,
-                        elevation: 3.0,
-                        shadowColor: const Color(0x600284C7),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.0)),
-                        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 14.0),
+                        elevation: 0,
+                        minimumSize: const Size(0, 32.0),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
+                        padding: const EdgeInsets.symmetric(horizontal: 11.0, vertical: 6.0),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _showLotHopperComparisonDialog(context, uniqueLots, baseRecords),
+                      icon: const Icon(Icons.compare_arrows_rounded, size: 14.5, color: Color(0xFF0F172A)),
+                      label: Text(
+                        widget.currentModule == 'Daily Test' ? 'Compare' : 'Compare Lots',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                        minimumSize: const Size(0, 32.0),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
+                        padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
                       ),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _showClearAllConfirmationDialog(context),
-                      icon: const Icon(Icons.delete_sweep_outlined, size: 16.0, color: Color(0xFFEF4444)),
-                      label: const Text('Clear Tests', style: TextStyle(color: Color(0xFFEF4444), fontSize: 12.0, fontFamily: 'sans-serif')),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 14.5, color: Color(0xFFDC2626)),
+                      label: const Text(
+                        'Clear',
+                        style: TextStyle(
+                          color: Color(0xFFDC2626),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                        ),
+                      ),
                       style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: const Color(0xFFEF4444).withOpacity(0.35)),
                         backgroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.0)),
-                        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 14.0),
+                        side: BorderSide(color: const Color(0xFFEF4444).withValues(alpha: 0.35)),
+                        minimumSize: const Size(0, 32.0),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
+                        padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 6.0),
                       ),
                     ),
                   ],
-                ),
-              ],
+                );
+
+                if (isNarrow) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(child: titleGroup),
+                          const SizedBox(width: 8.0),
+                          actionsWidget,
+                        ],
+                      ),
+                      const SizedBox(height: 8.0),
+                      tabsWidget,
+                    ],
+                  );
+                }
+
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Flexible(child: titleGroup),
+                    const SizedBox(width: 12.0),
+                    tabsWidget,
+                    const SizedBox(width: 12.0),
+                    actionsWidget,
+                  ],
+                );
+              },
             ),
-            const SizedBox(height: 20.0),
+            const SizedBox(height: 8.0),
 
+            // ── 2. Ultra-Compact 4-Period Test Activity Cadence Strip ────────
+            TestActivityCadenceSection(
+              periods: cadencePeriods,
+              activeTimeFilter: _selectedTime,
+              totalOverallTests: cadenceBase.length,
+              onSelectTimeFilter: (newTime) {
+                setState(() {
+                  _selectedTime = newTime;
+                });
+              },
+              onSelectPeriodTestType: (periodKey, testName) {
+                setState(() {
+                  _selectedTime = periodKey;
+                  final matched = availableTestTypes.firstWhere(
+                    (t) => t.toLowerCase() == testName.toLowerCase() ||
+                        t.toLowerCase().contains(testName.toLowerCase()) ||
+                        testName.toLowerCase().contains(t.toLowerCase()),
+                    orElse: () => 'All',
+                  );
+                  _selectedTestName = (_selectedTestName == matched && matched != 'All') ? 'All' : matched;
+                });
+              },
+            ),
+            const SizedBox(height: 8.0),
 
-
-            // Filters Card Container (Clean white card container with sky blue labels and clean inputs)
+            // ── 3. Slim Single-Row Unified Filter Bar ────────────────────────
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 18.0),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 7.0),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(14.0),
-                border: Border.all(color: const Color(0xFFD6E4F0), width: 1.0),
+                borderRadius: BorderRadius.circular(11.0),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
                 boxShadow: const [
                   BoxShadow(
-                    color: Color(0x0A1E3A8A),
-                    blurRadius: 12.0,
-                    offset: Offset(0, 3),
+                    color: Color(0x060F172A),
+                    blurRadius: 6.0,
+                    offset: Offset(0, 2),
                   ),
                 ],
               ),
               child: Wrap(
-                spacing: 16.0,
-                runSpacing: 16.0,
+                spacing: 10.0,
+                runSpacing: 8.0,
                 crossAxisAlignment: WrapCrossAlignment.end,
                 children: [
-                  _buildFilterDropdown(
-                    label: 'SHIFT',
-                    value: _selectedShift,
-                    items: shiftOptions,
-                    onChanged: (val) {
-                      setState(() {
-                        _selectedShift = val!;
-                      });
-                    },
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 7.0, right: 2.0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.tune_rounded, size: 14.5, color: Color(0xFF0284C7)),
+                        const SizedBox(width: 5.0),
+                        const Text(
+                          'Filters',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   _buildFilterDropdown(
-                    label: 'TIME RANGE',
+                    label: 'TIME',
                     value: _selectedTime,
                     items: timeOptions,
-                    onChanged: (val) {
-                      setState(() {
-                        _selectedTime = val!;
-                      });
-                    },
+                    width: 125.0,
+                    onChanged: (val) => setState(() => _selectedTime = val!),
                   ),
                   if (_selectedTime == 'Custom Range')
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         const Text(
-                          'DATE RANGE',
+                          'DATES',
                           style: TextStyle(
-                            color: Color(0xFF4D99DB),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.5,
-                            fontFamily: 'sans-serif',
+                            color: Color(0xFF64748B),
+                            fontSize: 9.0,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
                           ),
                         ),
-                        const SizedBox(height: 6.0),
+                        const SizedBox(height: 3.0),
                         InkWell(
                           onTap: () async {
                             final initialRange = _customDateRange ??
@@ -923,12 +886,11 @@ class _DashboardTabState extends State<DashboardTab> {
                               builder: (context, child) => Theme(
                                 data: ThemeData.light().copyWith(
                                   colorScheme: const ColorScheme.light(
-                                    primary: Color(0xFF4D99DB),
+                                    primary: Color(0xFF0284C7),
                                     onPrimary: Colors.white,
                                     surface: Colors.white,
                                     onSurface: Color(0xFF0F172A),
                                   ),
-                                  dialogBackgroundColor: Colors.white,
                                 ),
                                 child: child!,
                               ),
@@ -937,24 +899,29 @@ class _DashboardTabState extends State<DashboardTab> {
                               setState(() => _customDateRange = picked);
                             }
                           },
-                          borderRadius: BorderRadius.circular(8.0),
+                          borderRadius: BorderRadius.circular(7.0),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 9.5),
+                            height: 32.0,
+                            padding: const EdgeInsets.symmetric(horizontal: 10.0),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFD),
-                              borderRadius: BorderRadius.circular(8.0),
-                              border: Border.all(color: const Color(0xFFD6E4F0)),
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(7.0),
+                              border: Border.all(color: const Color(0xFFCBD5E1)),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.date_range, size: 16.0, color: Color(0xFF4D99DB)),
-                                const SizedBox(width: 8.0),
+                                const Icon(Icons.date_range_rounded, size: 14.0, color: Color(0xFF0284C7)),
+                                const SizedBox(width: 5.0),
                                 Text(
                                   _customDateRange != null
-                                      ? '${_formatDate(_customDateRange!.start)} to ${_formatDate(_customDateRange!.end)}'
-                                      : 'Select Dates',
-                                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.0, fontWeight: FontWeight.w600, fontFamily: 'sans-serif'),
+                                      ? '${_formatDate(_customDateRange!.start)} → ${_formatDate(_customDateRange!.end)}'
+                                      : 'Pick Dates',
+                                  style: const TextStyle(
+                                    color: Color(0xFF0F172A),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ],
                             ),
@@ -963,36 +930,38 @@ class _DashboardTabState extends State<DashboardTab> {
                       ],
                     ),
                   _buildFilterDropdown(
-                    label: 'CALIBER SPECIFICATION',
+                    label: 'SHIFT',
+                    value: _selectedShift,
+                    items: shiftOptions,
+                    width: 115.0,
+                    onChanged: (val) => setState(() => _selectedShift = val!),
+                  ),
+                  _buildFilterDropdown(
+                    label: 'CALIBER',
                     value: _selectedCaliber,
                     items: ['All', ...uniqueCalibers],
-                    onChanged: (val) {
-                      setState(() {
-                        _selectedCaliber = val!;
-                      });
-                    },
+                    width: 155.0,
+                    onChanged: (val) => setState(() => _selectedCaliber = val!),
                   ),
                   _buildFilterDropdown(
                     label: 'TEST TYPE',
                     value: _selectedTestName,
                     items: ['All', ...availableTestTypes],
-                    onChanged: (val) {
-                      setState(() {
-                        _selectedTestName = val!;
-                      });
-                    },
+                    width: 165.0,
+                    onChanged: (val) => setState(() => _selectedTestName = val!),
                   ),
-                  if (widget.currentModule == 'Lot Acceptance Test' || widget.currentModule == 'Lot Acceptance') ...[
+                  if (isLotAcceptance) ...[
                     _buildFilterDropdown(
-                      label: 'PRODUCTION YEAR',
-                      value: 'Year ${effectiveLotYear.toString().substring(2)} ($effectiveLotYear)',
-                      items: availableLotYears.map((y) => 'Year ${y.toString().substring(2)} ($y)').toList(),
+                      label: 'YEAR',
+                      value: '$effectiveLotYear',
+                      items: availableLotYears.map((y) => '$y').toList(),
+                      width: 100.0,
                       onChanged: (val) {
                         if (val != null) {
-                          final yrMatch = RegExp(r'\((\d{4})\)').firstMatch(val);
-                          if (yrMatch != null) {
+                          final parsed = int.tryParse(val.trim());
+                          if (parsed != null) {
                             setState(() {
-                              _selectedLotYear = int.parse(yrMatch.group(1)!);
+                              _selectedLotYear = parsed;
                               _selectedLot = 'Overall';
                             });
                           }
@@ -1000,368 +969,264 @@ class _DashboardTabState extends State<DashboardTab> {
                       },
                     ),
                     _buildFilterDropdown(
-                      label: 'LOT NUMBER',
+                      label: 'LOT NO.',
                       value: _selectedLot,
                       items: ['Overall', ...uniqueLots],
-                      onChanged: (val) {
-                        setState(() {
-                          _selectedLot = val!;
-                        });
-                      },
+                      width: 150.0,
+                      onChanged: (val) => setState(() => _selectedLot = val!),
                     ),
                   ] else if (widget.currentModule == 'Component Test')
                     _buildFilterDropdown(
-                      label: 'COMPONENT LOT NUMBER',
+                      label: 'COMP. LOT',
                       value: _selectedLot,
                       items: ['Overall', ...uniqueLots],
-                      onChanged: (val) {
-                        setState(() {
-                          _selectedLot = val!;
-                        });
-                      },
+                      width: 150.0,
+                      onChanged: (val) => setState(() => _selectedLot = val!),
+                    )
+                  else if (uniqueLots.isNotEmpty)
+                    _buildFilterDropdown(
+                      label: 'HOPPER / LOT',
+                      value: _selectedLot,
+                      items: ['Overall', ...uniqueLots],
+                      width: 145.0,
+                      onChanged: (val) => setState(() => _selectedLot = val!),
+                    ),
+                  if (activeFilterCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 1.0),
+                      child: TextButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            _selectedShift = 'All Shifts';
+                            _selectedTime = 'Overall';
+                            _customDateRange = null;
+                            _selectedCaliber = 'All';
+                            _selectedTestName = 'All';
+                            _selectedLot = 'Overall';
+                          });
+                        },
+                        icon: const Icon(Icons.restart_alt_rounded, size: 14.0, color: Color(0xFF0284C7)),
+                        label: Text(
+                          'Reset ($activeFilterCount)',
+                          style: const TextStyle(
+                            fontSize: 11.0,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0284C7),
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          backgroundColor: const Color(0xFFF0F9FF),
+                          padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 7.0),
+                          minimumSize: const Size(0, 32.0),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7.0)),
+                        ),
+                      ),
                     ),
                 ],
               ),
             ),
-          const SizedBox(height: 24.0),
+            const SizedBox(height: 10.0),
 
-          // ─── Unified Ballistic Analytics, Fleet Volume & Distribution Section ───
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14.0),
-              border: Border.all(color: const Color(0xFFCBE2F8), width: 1.2),
-              boxShadow: const [
-                BoxShadow(color: Color(0x0A0284C7), blurRadius: 12.0, offset: Offset(0, 4)),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 1. Unified Master Header with Quick Badges & Controls
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 14.0),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFEDF4FC),
-                    borderRadius: BorderRadius.only(
-                      topLeft: Radius.circular(13.0),
-                      topRight: Radius.circular(13.0),
-                    ),
-                    border: Border(bottom: BorderSide(color: Color(0xFFCBE2F8), width: 1.0)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(6.0),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0284C7).withOpacity(0.12),
-                                borderRadius: BorderRadius.circular(8.0),
-                              ),
-                              child: const Icon(Icons.analytics_rounded, size: 20.0, color: Color(0xFF0284C7)),
-                            ),
-                            const SizedBox(width: 10.0),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Ballistic Analytics & Fleet Volume Overview',
-                                    style: TextStyle(
-                                      fontSize: 16.0,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF0C2A4D),
-                                      letterSpacing: 0.2,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 2.0),
-                                  Text(
-                                    'Consolidated inspection volume, quality yields, defect trends, and caliber distribution across ${widget.currentModule}',
-                                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _buildMinimizedBadge('Total Rounds: $analyticsTotalRounds', const Color(0xFF0284C7)),
-                          const SizedBox(width: 6.0),
-                          _buildMinimizedBadge('Yield: ${analyticsYieldRate.toStringAsFixed(1)}%', const Color(0xFF10B981)),
-                          const SizedBox(width: 6.0),
-                          _buildMinimizedBadge('Pass: $analyticsPassCount', const Color(0xFF10B981)),
-                          if (analyticsRejectCount > 0) ...[
-                            const SizedBox(width: 6.0),
-                            _buildMinimizedBadge('Reject: $analyticsRejectCount', const Color(0xFFEF4444)),
-                          ],
-                          const SizedBox(width: 10.0),
-                          IconButton(
-                            onPressed: () => setState(() {
-                              _isAnalyticsMinimized = !_isAnalyticsMinimized;
-                              _isOverviewChartsMinimized = _isAnalyticsMinimized;
-                            }),
-                            icon: Icon(
-                              _isAnalyticsMinimized ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_up_rounded,
-                              color: const Color(0xFF0284C7),
-                              size: 22.0,
-                            ),
-                            tooltip: _isAnalyticsMinimized ? 'Expand Section' : 'Minimize Section',
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+            // ── 4. Active Workspace View (Maximized Charts & SPC Matrix) ─────
+            if (_activeWorkspaceTab == 0) ...[
+              // TAB 0: OVERVIEW & VOLUME
+              ModernDashboardKpiGrid(
+                totalTests: filtered.length,
+                totalRounds: totalRounds,
+                totalDefects: totalDefects,
+                yieldRate: yieldRate,
+                passCount: passCount,
+                condCount: condCount,
+                rejectCount: rejectCount,
+                retestCount: retestCount,
+                topCaliber: topCaliber,
+                periodLabel: _selectedTime,
+              ),
+              if (isLotAcceptance) ...[
+                const SizedBox(height: 10.0),
+                LotsByCaliberSection(
+                  summaries: lotByCaliberSummaries,
+                  productionYear: effectiveLotYear,
+                  activeCaliberFilter: _selectedCaliber,
+                  onSelectCaliber: (cal) {
+                    setState(() {
+                      _selectedCaliber = cal;
+                    });
+                  },
                 ),
+              ],
+              const SizedBox(height: 10.0),
 
-                if (!_isAnalyticsMinimized) ...[
-                  Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
+              // Large Responsive Charts Bento Grid
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final double maxW = constraints.maxWidth;
+                  final bool isUltraWide = maxW >= 1200;
+                  final bool isMedium = maxW >= 780 && !isUltraWide;
+
+                  final trendCard = _buildChartCard(
+                    title: _selectedCaliber != 'All'
+                        ? '$_selectedCaliber Test Breakdown'
+                        : (_selectedTestName != 'All'
+                            ? '$_selectedTestName Metrics'
+                            : 'Performance & Defect Trend'),
+                    subtitle: 'Quality trend across active filters',
+                    height: 430.0,
+                    width: isUltraWide ? (maxW - 24.0) * 0.45 : maxW,
+                    child: _selectedCaliber != 'All'
+                        ? CaliberIndividualChart(records: filtered, caliber: _selectedCaliber)
+                        : TestMetricChart(filteredRecords: filtered, selectedTestName: _selectedTestName),
+                  );
+
+                  final volumeCard = _buildChartCard(
+                    title: widget.currentModule == 'Component Test'
+                        ? 'Component Caliber Volume'
+                        : 'Tested Caliber Volume',
+                    subtitle: '${_intFmt.format(totalRounds)} rounds distributed',
+                    height: 430.0,
+                    width: isUltraWide
+                        ? (maxW - 24.0) * 0.30
+                        : (isMedium ? (maxW - 12.0) * 0.56 : maxW),
+                    action: TextButton.icon(
+                      onPressed: () => _exportCaliberVolumeAlone(context, caliberCounts, records: filtered),
+                      icon: const Icon(Icons.bar_chart_rounded, size: 14.5, color: Color(0xFF0284C7)),
+                      label: const Text(
+                        'Export',
+                        style: TextStyle(
+                          fontSize: 11.0,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0284C7),
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        backgroundColor: const Color(0xFFF0F9FF),
+                        padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 5.0),
+                        minimumSize: Size.zero,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7.0)),
+                      ),
+                    ),
+                    child: SingleChildScrollView(
+                      child: CaliberVolumeList(
+                        caliberCounts: caliberCounts,
+                        caliberLotCounts: isLotAcceptance ? caliberLotCounts : null,
+                        currentModule: widget.currentModule,
+                        selectedTestName: _selectedTestName,
+                      ),
+                    ),
+                  );
+
+                  final statusCard = _buildChartCard(
+                    title: 'Status Distribution',
+                    subtitle: 'Approval & rejection split',
+                    height: 430.0,
+                    width: isUltraWide
+                        ? (maxW - 24.0) * 0.25
+                        : (isMedium ? (maxW - 12.0) * 0.44 : maxW),
+                    child: StatusDoughnutChart(
+                      statusCounts: statusCounts,
+                      yieldRate: yieldRate,
+                    ),
+                  );
+
+                  if (isUltraWide) {
+                    return Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [trendCard, volumeCard, statusCard],
+                    );
+                  } else if (isMedium) {
+                    return Column(
                       children: [
-                        // Master Filter Bar
-                        _buildSectionFilterBar(
-                          title: 'Ballistic Analytics & Trends Filter Bar',
-                          filters: [
-                            _buildFilterDropdown(
-                              label: 'CALIBER',
-                              value: _analyticsCaliber,
-                              items: ['All', ...uniqueCalibers],
-                              width: 150.0,
-                              onChanged: (v) => setState(() {
-                                _analyticsCaliber = v!;
-                                _overviewCaliber = v;
-                              }),
-                            ),
-                            _buildFilterDropdown(
-                              label: 'TEST TYPE',
-                              value: _analyticsTestName,
-                              items: ['All', ...availableTestTypes],
-                              width: 150.0,
-                              onChanged: (v) => setState(() {
-                                _analyticsTestName = v!;
-                                _overviewTestName = v;
-                              }),
-                            ),
-                            _buildFilterDropdown(
-                              label: 'SHIFT',
-                              value: _analyticsShift,
-                              items: shiftOptions,
-                              width: 120.0,
-                              onChanged: (v) => setState(() => _analyticsShift = v!),
-                            ),
-                            _buildFilterDropdown(
-                              label: 'TIME RANGE',
-                              value: _analyticsTime,
-                              items: timeOptions,
-                              width: 120.0,
-                              onChanged: (v) => setState(() {
-                                _analyticsTime = v!;
-                                _overviewTime = v;
-                              }),
-                            ),
-                          ],
-                          onResetToGlobal: () => setState(() {
-                            _analyticsCaliber = _selectedCaliber;
-                            _analyticsTestName = _selectedTestName;
-                            _analyticsShift = _selectedShift;
-                            _analyticsTime = _selectedTime;
-                            _analyticsLot = _selectedLot;
-                            _overviewCaliber = _selectedCaliber;
-                            _overviewTestName = _selectedTestName;
-                            _overviewTime = _selectedTime;
-                            _overviewLot = _selectedLot;
-                          }),
-                        ),
-                        const SizedBox(height: 14.0),
-
-                        // Fleet Volume Overview Card
-                        ModernAnalyticsOverviewCard(
-                          totalRounds: analyticsTotalRounds,
-                          totalInspections: analyticsFiltered.length,
-                          passCount: analyticsPassCount,
-                          condCount: analyticsCondCount,
-                          rejectCount: analyticsRejectCount,
-                          retestCount: analyticsRetestCount,
-                          yieldRate: analyticsYieldRate,
-                          activeCalibersCount: analyticsActiveCalibersCount,
-                          topCaliber: analyticsTopCaliber,
-                          topCaliberRounds: analyticsTopCaliberRounds,
-                          currentModule: widget.currentModule,
-                          onExportCaliberVolume: () => _exportCaliberVolumeAlone(context, analyticsCaliberCounts, records: analyticsFiltered),
-                          onQuickPrint: () => _exportCaliberVolumeAlone(context, analyticsCaliberCounts, records: analyticsFiltered),
-                        ),
-                        const SizedBox(height: 16.0),
-
-                        // KPI Cards Row
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final double cardWidth = constraints.maxWidth > 1200
-                                ? (constraints.maxWidth - 80) / 6
-                                : constraints.maxWidth > 900
-                                    ? (constraints.maxWidth - 48) / 3
-                                    : constraints.maxWidth > 600
-                                        ? (constraints.maxWidth - 32) / 2
-                                        : constraints.maxWidth;
-
-                            return Wrap(
-                              spacing: 14.0,
-                              runSpacing: 14.0,
-                              children: [
-                                _buildKpiCard(
-                                  title: 'QUANTITY TESTED',
-                                  value: analyticsTotalRounds.toString(),
-                                  desc: _analyticsTime == 'Overall' ? 'Total rounds logged' : 'Rounds in this period',
-                                  accentColor: const Color(0xFF0284C7),
-                                  width: cardWidth,
-                                  icon: Icons.flash_on,
-                                ),
-                                _buildKpiCard(
-                                  title: 'PASSED TESTS',
-                                  value: analyticsPassCount.toString(),
-                                  desc: 'Tests approved & conforming',
-                                  accentColor: const Color(0xFF10B981),
-                                  width: cardWidth,
-                                  icon: Icons.check_circle_outline,
-                                ),
-                                _buildKpiCard(
-                                  title: 'COND. APPROVED',
-                                  value: analyticsCondCount.toString(),
-                                  desc: 'Approved with condition',
-                                  accentColor: const Color(0xFF06B6D4),
-                                  width: cardWidth,
-                                  icon: Icons.verified_user_outlined,
-                                ),
-                                _buildKpiCard(
-                                  title: 'REJECTED TESTS',
-                                  value: analyticsRejectCount.toString(),
-                                  desc: 'Failed evaluations',
-                                  accentColor: const Color(0xFFEF4444),
-                                  width: cardWidth,
-                                  icon: Icons.cancel_outlined,
-                                ),
-                                _buildKpiCard(
-                                  title: 'RETEST REQUIRED',
-                                  value: analyticsRetestCount.toString(),
-                                  desc: 'Need new inspections',
-                                  accentColor: const Color(0xFFF59E0B),
-                                  width: cardWidth,
-                                  icon: Icons.sync_problem_outlined,
-                                ),
-                                _buildKpiCard(
-                                  title: 'YIELD RATE',
-                                  value: '${analyticsYieldRate.toStringAsFixed(2)}%',
-                                  desc: 'Percent within specifications',
-                                  accentColor: const Color(0xFF0EA5E9),
-                                  width: cardWidth,
-                                  icon: Icons.trending_up,
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 18.0),
-
-                        // Unified 3 Charts: Defect Trend, Caliber Volume, Status Distribution
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final isDesktop = constraints.maxWidth >= 1100;
-                            final charts = [
-                              _buildChartCard(
-                                title: _analyticsCaliber != 'All'
-                                    ? '$_analyticsCaliber Test Breakdown'
-                                    : (_analyticsTestName != 'All' ? '$_analyticsTestName Metrics' : 'General Performance & Defect Trend'),
-                                child: _analyticsCaliber != 'All'
-                                    ? CaliberIndividualChart(records: analyticsFiltered, caliber: _analyticsCaliber)
-                                    : TestMetricChart(filteredRecords: analyticsFiltered, selectedTestName: _analyticsTestName),
-                                width: isDesktop ? (constraints.maxWidth - 40) * 0.45 : constraints.maxWidth,
-                              ),
-                              _buildChartCard(
-                                title: widget.currentModule == 'Component Test'
-                                    ? 'Tested Component Caliber Volume'
-                                    : 'Tested Caliber Volume',
-                                child: SingleChildScrollView(
-                                  child: CaliberVolumeList(
-                                    caliberCounts: analyticsCaliberCounts,
-                                    currentModule: widget.currentModule,
-                                    selectedTestName: _analyticsTestName,
-                                  ),
-                                ),
-                                width: isDesktop ? (constraints.maxWidth - 40) * 0.28 : constraints.maxWidth,
-                              ),
-                              _buildChartCard(
-                                title: 'Status Distribution',
-                                child: StatusDoughnutChart(
-                                  statusCounts: {
-                                    'Approved': analyticsPassCount,
-                                    'Pending Review': 0,
-                                    'Rejected': analyticsRejectCount,
-                                    'Retest': analyticsRetestCount,
-                                    'Approved with condition': analyticsCondCount,
-                                  },
-                                  yieldRate: analyticsYieldRate,
-                                ),
-                                width: isDesktop ? (constraints.maxWidth - 40) * 0.27 : constraints.maxWidth,
-                              ),
-                            ];
-
-                            return isDesktop
-                                ? Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: charts,
-                                  )
-                                : Column(
-                                    children: [
-                                      charts[0],
-                                      const SizedBox(height: 16.0),
-                                      charts[1],
-                                      const SizedBox(height: 16.0),
-                                      charts[2],
-                                    ],
-                                  );
-                          },
+                        trendCard,
+                        const SizedBox(height: 12.0),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [volumeCard, statusCard],
                         ),
                       ],
+                    );
+                  } else {
+                    return Column(
+                      children: [
+                        trendCard,
+                        const SizedBox(height: 12.0),
+                        volumeCard,
+                        const SizedBox(height: 12.0),
+                        statusCard,
+                      ],
+                    );
+                  }
+                },
+              ),
+            ] else if (_activeWorkspaceTab == 1) ...[
+              // TAB 1: LARGE SPC CONTROL MATRIX (Single Compact Toolbar + Full-Height Charts)
+              Container(
+                width: double.infinity,
+                height: _isSpcMaximized ? 1280.0 : 900.0,
+                padding: const EdgeInsets.fromLTRB(12.0, 10.0, 12.0, 10.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14.0),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x080F172A),
+                      blurRadius: 10.0,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: TrendLineChart(
+                  records: filtered,
+                  selectedCaliber: _selectedCaliber,
+                  selectedTestType: _selectedTestName,
+                  currentModule: widget.currentModule,
+                  extraAction: OutlinedButton.icon(
+                    onPressed: () => setState(() => _isSpcMaximized = !_isSpcMaximized),
+                    icon: Icon(
+                      _isSpcMaximized ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                      size: 14.0,
+                      color: const Color(0xFF0284C7),
+                    ),
+                    label: Text(
+                      _isSpcMaximized ? 'Standard' : 'Expand',
+                      style: const TextStyle(
+                        fontSize: 11.0,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0284C7),
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFFBAE6FD)),
+                      backgroundColor: const Color(0xFFF0F9FF),
+                      minimumSize: const Size(0, 28.0),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
+                      padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 5.0),
                     ),
                   ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 18.0),
-
-          // ── Statistical Process Control (SPC) Chart (MAXIMIZED, 4 Charts Default) ────────────────
-          Container(
-            width: double.infinity,
-            height: _isSpcMaximized ? 1200.0 : 850.0,
-            padding: const EdgeInsets.all(20.0),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14.0),
-              border: Border.all(color: const Color(0xFFD6E4F0), width: 1.0),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x0A1E3A8A),
-                  blurRadius: 14.0,
-                  offset: Offset(0, 3),
                 ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              ),
+            ] else ...[
+              // TAB 2: DISTRIBUTION & RECENT LOGS
+              Container(
+                width: double.infinity,
+                height: 390.0,
+                padding: const EdgeInsets.all(20.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16.0),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x080F172A),
+                      blurRadius: 12.0,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
@@ -1369,473 +1234,171 @@ class _DashboardTabState extends State<DashboardTab> {
                           width: 4.0,
                           height: 20.0,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF0284C7),
+                            color: const Color(0xFF6366F1),
                             borderRadius: BorderRadius.circular(2.0),
                           ),
                         ),
-                        const SizedBox(width: 8.0),
-                        Text(
-                          _spcTestName == 'All'
-                              ? 'Statistical Process Control (SPC) Matrix'
-                              : 'Statistical Process Control (SPC) - $_spcTestName',
-                          style: const TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      tooltip: _isSpcMaximized ? 'Restore Size' : 'Maximize Chart Height',
-                      icon: Icon(_isSpcMaximized ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, color: const Color(0xFF4D99DB)),
-                      onPressed: () => setState(() => _isSpcMaximized = !_isSpcMaximized),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8.0),
-                _buildSectionFilterBar(
-                  title: 'SPC Section Filters',
-                  filters: [
-                    _buildFilterDropdown(
-                      label: 'CALIBER',
-                      value: _spcCaliber,
-                      items: ['All', ...uniqueCalibers],
-                      width: 150.0,
-                      onChanged: (v) => setState(() => _spcCaliber = v!),
-                    ),
-                    _buildFilterDropdown(
-                      label: 'TEST TYPE',
-                      value: _spcTestName,
-                      items: ['All', ...availableTestTypes],
-                      width: 150.0,
-                      onChanged: (v) => setState(() => _spcTestName = v!),
-                    ),
-                    _buildFilterDropdown(
-                      label: widget.currentModule == 'Daily Test' ? 'HOPPER' : 'LOT',
-                      value: _spcLot,
-                      items: ['Overall', ...uniqueLots],
-                      width: 140.0,
-                      onChanged: (v) => setState(() => _spcLot = v!),
-                    ),
-                    _buildFilterDropdown(
-                      label: 'TIME RANGE',
-                      value: _spcTime,
-                      items: timeOptions,
-                      width: 120.0,
-                      onChanged: (v) => setState(() => _spcTime = v!),
-                    ),
-                  ],
-                  onResetToGlobal: () => setState(() {
-                    _spcCaliber = _selectedCaliber;
-                    _spcTestName = _selectedTestName;
-                    _spcLot = _selectedLot;
-                    _spcTime = _selectedTime;
-                  }),
-                ),
-                const SizedBox(height: 8.0),
-                Expanded(
-                  child: TrendLineChart(
-                    records: spcFiltered,
-                    selectedCaliber: _spcCaliber,
-                    selectedTestType: _spcTestName,
-                    currentModule: widget.currentModule,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18.0),
-
-          // ── Box & Whisker Distribution Chart (Minimized by default) ───────────
-          if (_isBoxPlotMinimized) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12.0),
-                border: Border.all(color: const Color(0xFFD6E4F0), width: 1.0),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 3.5,
-                        height: 18.0,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF4D99DB),
-                          borderRadius: BorderRadius.circular(2.0),
-                        ),
-                      ),
-                      const SizedBox(width: 8.0),
-                      const Text(
-                        'Box & Whisker Distribution Analysis',
-                        style: TextStyle(
-                          fontSize: 14.0,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                      const SizedBox(width: 10.0),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE2E8F0),
-                          borderRadius: BorderRadius.circular(10.0),
-                        ),
-                        child: const Text('Minimized', style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B), fontWeight: FontWeight.bold)),
-                      ),
-                    ],
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => setState(() => _isBoxPlotMinimized = false),
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 16.0, color: Color(0xFF4D99DB)),
-                    label: const Text('Expand Box & Whisker', style: TextStyle(fontSize: 11.5, color: Color(0xFF4D99DB), fontWeight: FontWeight.bold)),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFF4D99DB), width: 1.0),
-                      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
-                      minimumSize: const Size(0, 30.0),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ] else ...[
-            Container(
-              margin: const EdgeInsets.only(bottom: 8.0),
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: () => setState(() => _isBoxPlotMinimized = true),
-                icon: const Icon(Icons.keyboard_arrow_up_rounded, size: 16.0, color: Color(0xFF4D99DB)),
-                label: const Text('Minimize Box & Whisker', style: TextStyle(fontSize: 11.5, color: Color(0xFF4D99DB), fontWeight: FontWeight.bold)),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Color(0xFF4D99DB), width: 1.0),
-                  padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
-                  minimumSize: const Size(0, 30.0),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
-                ),
-              ),
-            ),
-            _buildSectionFilterBar(
-              title: 'Box & Whisker Section Filters',
-              filters: [
-                _buildFilterDropdown(
-                  label: 'CALIBER',
-                  value: _boxCaliber,
-                  items: ['All', ...uniqueCalibers],
-                  width: 150.0,
-                  onChanged: (v) => setState(() => _boxCaliber = v!),
-                ),
-                _buildFilterDropdown(
-                  label: 'TEST TYPE',
-                  value: _boxTestName,
-                  items: ['All', ...availableTestTypes],
-                  width: 150.0,
-                  onChanged: (v) => setState(() => _boxTestName = v!),
-                ),
-                _buildFilterDropdown(
-                  label: 'LOT',
-                  value: _boxLot,
-                  items: ['Overall', ...uniqueLots],
-                  width: 140.0,
-                  onChanged: (v) => setState(() => _boxLot = v!),
-                ),
-              ],
-              onResetToGlobal: () => setState(() {
-                _boxCaliber = _selectedCaliber;
-                _boxTestName = _selectedTestName;
-                _boxLot = _selectedLot;
-              }),
-            ),
-            Container(
-              width: double.infinity,
-              height: 380.0,
-              padding: const EdgeInsets.all(24.0),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14.0),
-                border: Border.all(color: const Color(0xFFD6E4F0), width: 1.0),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x0A1E3A8A),
-                    blurRadius: 14.0,
-                    offset: Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: BoxPlotChart(records: boxFiltered),
-            ),
-          ],
-          const SizedBox(height: 18.0),
-
-          // Recent Logs Table Card (Minimized by default)
-          if (_isRecentLogsMinimized) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12.0),
-                border: Border.all(color: const Color(0xFFD6E4F0), width: 1.0),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 3.5,
-                        height: 18.0,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF4D99DB),
-                          borderRadius: BorderRadius.circular(2.0),
-                        ),
-                      ),
-                      const SizedBox(width: 8.0),
-                      Text(
-                        _selectedLot != 'Overall'
-                            ? 'Recent Lab Logs for Lot: $_selectedLot (${recentRecords.length} records)'
-                            : 'Recent Lab Logs (${recentRecords.length} records)',
-                        style: const TextStyle(
-                          fontSize: 14.0,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                      const SizedBox(width: 10.0),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE2E8F0),
-                          borderRadius: BorderRadius.circular(10.0),
-                        ),
-                        child: const Text('Minimized', style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B), fontWeight: FontWeight.bold)),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      TextButton(
-                        onPressed: widget.onGoToLogs,
-                        child: const Text(
-                          'View All Logs →',
+                        const SizedBox(width: 10.0),
+                        const Text(
+                          'Box & Whisker Distribution Analysis',
                           style: TextStyle(
-                            color: Color(0xFF4D99DB),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12.0,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 6.0),
-                      OutlinedButton.icon(
-                        onPressed: () => setState(() => _isRecentLogsMinimized = false),
-                        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 16.0, color: Color(0xFF4D99DB)),
-                        label: const Text('Expand Logs', style: TextStyle(fontSize: 11.5, color: Color(0xFF4D99DB), fontWeight: FontWeight.bold)),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Color(0xFF4D99DB), width: 1.0),
-                          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
-                          minimumSize: const Size(0, 30.0),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ] else ...[
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14.0),
-                border: Border.all(color: const Color(0xFFD6E4F0), width: 1.0),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x0A1E3A8A),
-                    blurRadius: 14.0,
-                    offset: Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 3.5,
-                              height: 18.0,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF4D99DB),
-                                borderRadius: BorderRadius.circular(2.0),
-                              ),
-                            ),
-                            const SizedBox(width: 8.0),
-                            Text(
-                              _selectedLot != 'Overall'
-                                  ? 'Submitted Reports for Lot: $_selectedLot'
-                                  : 'Recent Lab Logs',
-                              style: const TextStyle(
-                                fontSize: 16.0,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF0F172A),
-                                fontFamily: 'sans-serif',
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                            ),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            TextButton(
-                              onPressed: widget.onGoToLogs,
-                              child: const Text(
-                                'View All Logs →',
-                                style: TextStyle(
-                                  color: Color(0xFF4D99DB),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13.0,
-                                  fontFamily: 'sans-serif',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6.0),
-                            OutlinedButton.icon(
-                              onPressed: () => setState(() => _isRecentLogsMinimized = true),
-                              icon: const Icon(Icons.keyboard_arrow_up_rounded, size: 16.0, color: Color(0xFF4D99DB)),
-                              label: const Text('Minimize Table', style: TextStyle(fontSize: 11.5, color: Color(0xFF4D99DB), fontWeight: FontWeight.bold)),
-                              style: OutlinedButton.styleFrom(
-                                side: const BorderSide(color: Color(0xFF4D99DB), width: 1.0),
-                                padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
-                                minimumSize: const Size(0, 30.0),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
-                              ),
-                            ),
-                          ],
                         ),
                       ],
                     ),
-                  ),
-                  const Divider(height: 1.0, color: Color(0xFFE2E8F0)),
-                  if (recentRecords.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 32.0),
-                      child: Center(
-                        child: Text(
-                          'No test entries matched the current filters.',
-                          style: TextStyle(color: Color(0xFF64748B), fontSize: 13.5, fontFamily: 'sans-serif'),
-                        ),
-                      ),
-                    )
-                  else
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F6FB)),
-                        columns: [
-                          const DataColumn(label: Text('TIME', style: TextStyle(color: Color(0xFF4D99DB), fontSize: 10.5, fontWeight: FontWeight.bold, fontFamily: 'sans-serif'))),
-                          const DataColumn(label: Text('INSPECTORS', style: TextStyle(color: Color(0xFF4D99DB), fontSize: 10.5, fontWeight: FontWeight.bold, fontFamily: 'sans-serif'))),
-                          const DataColumn(label: Text('SHIFT', style: TextStyle(color: Color(0xFF4D99DB), fontSize: 10.5, fontWeight: FontWeight.bold, fontFamily: 'sans-serif'))),
-                          const DataColumn(label: Text('CALIBER', style: TextStyle(color: Color(0xFF4D99DB), fontSize: 10.5, fontWeight: FontWeight.bold, fontFamily: 'sans-serif'))),
-                          DataColumn(
-                            label: Text(
-                              widget.currentModule == 'Daily Test' ? 'HOPPER NO. / PRODUCTION DATE' : 'LOT',
-                              style: const TextStyle(color: Color(0xFF4D99DB), fontSize: 10.5, fontWeight: FontWeight.bold, fontFamily: 'sans-serif'),
+                    const SizedBox(height: 14.0),
+                    Expanded(child: BoxPlotChart(records: filtered)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18.0),
+
+              // Recent Lab Logs Table Card
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16.0),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x080F172A),
+                      blurRadius: 12.0,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 4.0,
+                                height: 20.0,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0284C7),
+                                  borderRadius: BorderRadius.circular(2.0),
+                                ),
+                              ),
+                              const SizedBox(width: 10.0),
+                              Text(
+                                _selectedLot != 'Overall'
+                                    ? 'Submitted Reports for Lot: $_selectedLot'
+                                    : 'Recent Lab Logs (${recentRecords.length} shown)',
+                                style: const TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ],
+                          ),
+                          TextButton.icon(
+                            onPressed: widget.onGoToLogs,
+                            icon: const Icon(Icons.open_in_new_rounded, size: 15.0, color: Color(0xFF0284C7)),
+                            label: const Text(
+                              'View Full Inspection Log',
+                              style: TextStyle(
+                                color: Color(0xFF0284C7),
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                              ),
                             ),
                           ),
-                          const DataColumn(label: Text('TESTED', style: TextStyle(color: Color(0xFF4D99DB), fontSize: 10.5, fontWeight: FontWeight.bold, fontFamily: 'sans-serif'))),
-                          const DataColumn(label: Text('RESULTS', style: TextStyle(color: Color(0xFF4D99DB), fontSize: 10.5, fontWeight: FontWeight.bold, fontFamily: 'sans-serif'))),
-                          const DataColumn(label: Text('STATUS', style: TextStyle(color: Color(0xFF4D99DB), fontSize: 10.5, fontWeight: FontWeight.bold, fontFamily: 'sans-serif'))),
                         ],
-                        rows: recentRecords.map((r) {
-                          return DataRow(
-                            cells: [
-                              DataCell(Text(r.timestamp.split(' ').length > 1 ? r.timestamp.split(' ')[1] : r.timestamp, style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11.5, color: Color(0xFF64748B)))),
-                              DataCell(Text(r.operators, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF0F172A), fontFamily: 'sans-serif'))),
-                              DataCell(Text(r.shift, style: const TextStyle(fontSize: 12.0, color: Color(0xFF475569), fontFamily: 'sans-serif'))),
-                              DataCell(
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFEDF4FC),
-                                    borderRadius: BorderRadius.circular(4.0),
-                                    border: Border.all(color: const Color(0xFF4D99DB).withOpacity(0.35)),
-                                  ),
-                                  child: Text(
-                                    ReportGenerator.normalizeCaliberGroup(r.caliber).replaceAll(' NATO', '').replaceAll(' Parabellum', ''),
-                                    style: const TextStyle(color: Color(0xFF0284C7), fontFamily: 'JetBrainsMono', fontSize: 10.5, fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              ),
-                              DataCell(Text(r.lotNo, style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 12.0, color: Color(0xFF0F172A)))),
-                              DataCell(Text(r.produced.toString(), style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A), fontFamily: 'sans-serif'))),
-                              DataCell(
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(maxWidth: 320),
-                                  child: Text(
-                                    ReportGenerator.getRecordResultsSummaryText(r),
-                                    style: const TextStyle(
-                                      color: Color(0xFF0F172A),
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 11.0,
-                                      fontFamily: 'sans-serif',
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 2,
-                                  ),
-                                ),
-                              ),
-                              DataCell(_buildStatusBadge(r.status)),
-                            ],
-                          );
-                        }).toList(),
                       ),
                     ),
-                ],
+                    const Divider(height: 1.0, color: Color(0xFFE2E8F0)),
+                    if (recentRecords.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40.0),
+                        child: Center(
+                          child: Text(
+                            'No test entries matched the current filters.',
+                            style: TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
+                          ),
+                        ),
+                      )
+                    else
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: DataTable(
+                          headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                          dataRowMinHeight: 46.0,
+                          dataRowMaxHeight: 58.0,
+                          columns: [
+                            const DataColumn(label: Text('DATE / TIME', style: TextStyle(color: Color(0xFF475569), fontSize: 10.5, fontWeight: FontWeight.w800))),
+                            const DataColumn(label: Text('TEST TYPE', style: TextStyle(color: Color(0xFF475569), fontSize: 10.5, fontWeight: FontWeight.w800))),
+                            const DataColumn(label: Text('INSPECTORS', style: TextStyle(color: Color(0xFF475569), fontSize: 10.5, fontWeight: FontWeight.w800))),
+                            const DataColumn(label: Text('SHIFT', style: TextStyle(color: Color(0xFF475569), fontSize: 10.5, fontWeight: FontWeight.w800))),
+                            const DataColumn(label: Text('CALIBER', style: TextStyle(color: Color(0xFF475569), fontSize: 10.5, fontWeight: FontWeight.w800))),
+                            DataColumn(
+                              label: Text(
+                                widget.currentModule == 'Daily Test' ? 'HOPPER / LOT' : 'LOT',
+                                style: const TextStyle(color: Color(0xFF475569), fontSize: 10.5, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            const DataColumn(label: Text('ROUNDS', style: TextStyle(color: Color(0xFF475569), fontSize: 10.5, fontWeight: FontWeight.w800))),
+                            const DataColumn(label: Text('RESULTS', style: TextStyle(color: Color(0xFF475569), fontSize: 10.5, fontWeight: FontWeight.w800))),
+                            const DataColumn(label: Text('STATUS', style: TextStyle(color: Color(0xFF475569), fontSize: 10.5, fontWeight: FontWeight.w800))),
+                          ],
+                          rows: recentRecords.map((r) {
+                            return DataRow(
+                              cells: [
+                                DataCell(Text(r.timestamp, style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)))),
+                                DataCell(Text(r.testName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.0, color: Color(0xFF0F172A)))),
+                                DataCell(Text(r.operators, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.0, color: Color(0xFF334155)))),
+                                DataCell(Text(r.shift, style: const TextStyle(fontSize: 12.0, color: Color(0xFF475569)))),
+                                DataCell(
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF0F9FF),
+                                      borderRadius: BorderRadius.circular(6.0),
+                                      border: Border.all(color: const Color(0xFFBAE6FD)),
+                                    ),
+                                    child: Text(
+                                      ReportGenerator.normalizeCaliberGroup(r.caliber).replaceAll(' NATO', '').replaceAll(' Parabellum', ''),
+                                      style: const TextStyle(color: Color(0xFF0369A1), fontSize: 11.0, fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                ),
+                                DataCell(Text(r.lotNo.isNotEmpty ? r.lotNo : r.hopperNo, style: const TextStyle(fontSize: 12.0, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)))),
+                                DataCell(Text(_intFmt.format(r.produced), style: const TextStyle(fontSize: 12.0, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)))),
+                                DataCell(
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 300),
+                                    child: Text(
+                                      ReportGenerator.getRecordResultsSummaryText(r),
+                                      style: const TextStyle(
+                                        color: Color(0xFF334155),
+                                        fontWeight: FontWeight.w500,
+                                        fontSize: 11.5,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 2,
+                                    ),
+                                  ),
+                                ),
+                                DataCell(_buildStatusBadge(r.status)),
+                              ],
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ],
-      ),
-    ),
-  );
-}
-
-  Widget _buildViewModeButton(String mode, String label, IconData icon) {
-    final bool isSelected = _dashboardViewMode == mode;
-    return InkWell(
-      onTap: () => setState(() => _dashboardViewMode = mode),
-      borderRadius: BorderRadius.circular(8.0),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 8.0),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF4D99DB) : Colors.transparent,
-          borderRadius: BorderRadius.circular(8.0),
-          boxShadow: isSelected
-              ? [BoxShadow(color: const Color(0xFF4D99DB).withOpacity(0.3), blurRadius: 8.0, offset: const Offset(0, 2))]
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15.0, color: isSelected ? Colors.white : const Color(0xFF64748B)),
-            const SizedBox(width: 8.0),
-            Text(
-              label,
-              style: TextStyle(
-                color: isSelected ? Colors.white : const Color(0xFF64748B),
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                fontSize: 12.5,
-                fontFamily: 'sans-serif',
-              ),
-            ),
+            ],
           ],
         ),
       ),
@@ -1847,7 +1410,7 @@ class _DashboardTabState extends State<DashboardTab> {
     required String value,
     required List<String> items,
     required void Function(String?) onChanged,
-    double width = 200.0,
+    double width = 160.0,
   }) {
     final safeValue = items.contains(value) ? value : items.first;
 
@@ -1858,38 +1421,38 @@ class _DashboardTabState extends State<DashboardTab> {
         Text(
           label,
           style: const TextStyle(
-            color: Color(0xFF4D99DB),
-            fontSize: 10.5,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.5,
-            fontFamily: 'sans-serif',
+            color: Color(0xFF64748B),
+            fontSize: 9.0,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.4,
           ),
         ),
-        const SizedBox(height: 6.0),
+        const SizedBox(height: 3.0),
         Container(
           width: width,
-          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
+          height: 32.0,
+          padding: const EdgeInsets.symmetric(horizontal: 9.0),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFD),
-            borderRadius: BorderRadius.circular(8.0),
-            border: Border.all(color: const Color(0xFFD6E4F0)),
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(7.0),
+            border: Border.all(color: const Color(0xFFCBD5E1)),
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
               value: safeValue,
               isExpanded: true,
+              isDense: true,
               dropdownColor: Colors.white,
-              icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF4D99DB)),
+              icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 16.0, color: Color(0xFF475569)),
               style: const TextStyle(
                 color: Color(0xFF0F172A),
-                fontSize: 13.0,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                fontFamily: 'sans-serif',
               ),
-              items: items.map((String value) {
+              items: items.map((String val) {
                 return DropdownMenuItem<String>(
-                  value: value,
-                  child: Text(value, overflow: TextOverflow.ellipsis),
+                  value: val,
+                  child: Text(val, overflow: TextOverflow.ellipsis),
                 );
               }).toList(),
               onChanged: onChanged,
@@ -1900,126 +1463,27 @@ class _DashboardTabState extends State<DashboardTab> {
     );
   }
 
-  Widget _buildKpiCard({
-    required String title,
-    required String value,
-    required String desc,
-    required Color accentColor,
-    required double width,
-    required IconData icon,
-    Color? valueColor,
-  }) {
-    return Container(
-      width: width,
-      height: 98.0,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12.0),
-        border: Border.all(color: const Color(0xFFD6E4F0), width: 1.0),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x081E3A8A),
-            blurRadius: 10.0,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12.0),
-        child: Stack(
-          children: [
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: 4.5,
-              child: Container(color: accentColor),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18.0, 12.0, 16.0, 12.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF64748B),
-                            letterSpacing: 0.5,
-                            fontFamily: 'sans-serif',
-                          ),
-                        ),
-                        const SizedBox(height: 4.0),
-                        Text(
-                          value,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 22.0,
-                            fontWeight: FontWeight.w800,
-                            color: valueColor ?? const Color(0xFF0F172A),
-                            letterSpacing: -0.5,
-                            fontFamily: 'sans-serif',
-                          ),
-                        ),
-                        const SizedBox(height: 2.0),
-                        Text(
-                          desc,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10.0,
-                            color: Color(0xFF64748B),
-                            fontFamily: 'sans-serif',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.all(8.0),
-                    decoration: BoxDecoration(
-                      color: accentColor.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(8.0),
-                    ),
-                    child: Icon(icon, color: accentColor, size: 24.0),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildChartCard({
     required String title,
+    String? subtitle,
     required Widget child,
     required double width,
+    double height = 340.0,
     Widget? action,
   }) {
     return Container(
       width: width,
-      height: 320.0,
+      height: height,
       padding: const EdgeInsets.all(20.0),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14.0),
-        border: Border.all(color: const Color(0xFFD6E4F0), width: 1.0),
+        borderRadius: BorderRadius.circular(16.0),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x0A1E3A8A),
+            color: Color(0x080F172A),
             blurRadius: 12.0,
-            offset: Offset(0, 3),
+            offset: Offset(0, 4),
           ),
         ],
       ),
@@ -2028,38 +1492,61 @@ class _DashboardTabState extends State<DashboardTab> {
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 3.5,
-                      height: 18.0,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF4D99DB),
-                        borderRadius: BorderRadius.circular(2.0),
-                      ),
+                    Row(
+                      children: [
+                        Container(
+                          width: 3.5,
+                          height: 16.0,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0284C7),
+                            borderRadius: BorderRadius.circular(2.0),
+                          ),
+                        ),
+                        const SizedBox(width: 8.0),
+                        Expanded(
+                          child: Text(
+                            title,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8.0),
-                    Expanded(
-                      child: Text(
-                        title,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15.0,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
-                          fontFamily: 'sans-serif',
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 3.0),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 11.5),
+                        child: Text(
+                          subtitle,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF64748B),
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
-              if (action != null) action,
+              if (action != null) ...[
+                const SizedBox(width: 8.0),
+                action,
+              ],
             ],
           ),
-          const SizedBox(height: 16.0),
+          const SizedBox(height: 14.0),
           Expanded(child: child),
         ],
       ),
@@ -2067,41 +1554,41 @@ class _DashboardTabState extends State<DashboardTab> {
   }
 
   Widget _buildStatusBadge(String status) {
-    Color bg = const Color(0xFFE8F7F0);
+    Color bg = const Color(0xFFECFDF5);
     Color fg = const Color(0xFF059669);
-    Color border = const Color(0xFF10B981).withOpacity(0.35);
+    Color border = const Color(0xFFA7F3D0);
 
     if (status == 'Pending Review') {
-      bg = const Color(0xFFFEF3C7);
+      bg = const Color(0xFFFFFBEB);
       fg = const Color(0xFFD97706);
-      border = const Color(0xFFF59E0B).withOpacity(0.35);
+      border = const Color(0xFFFDE68A);
     } else if (status == 'Rejected') {
-      bg = const Color(0xFFFEE2E2);
+      bg = const Color(0xFFFEF2F2);
       fg = const Color(0xFFDC2626);
-      border = const Color(0xFFEF4444).withOpacity(0.35);
+      border = const Color(0xFFFECACA);
     } else if (status == 'Retest') {
-      bg = const Color(0xFFFEF3C7);
+      bg = const Color(0xFFFFFBEB);
       fg = const Color(0xFFD97706);
-      border = const Color(0xFFF59E0B).withOpacity(0.35);
+      border = const Color(0xFFFDE68A);
     } else if (status.trim().toLowerCase().contains('condition')) {
-      bg = const Color(0xFFE0F2FE);
+      bg = const Color(0xFFF0F9FF);
       fg = const Color(0xFF0284C7);
-      border = const Color(0xFF0284C7).withOpacity(0.4);
+      border = const Color(0xFFBAE6FD);
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+      padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 4.0),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(12.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: border),
       ),
       child: Text(
         status.toUpperCase(),
         style: TextStyle(
           color: fg,
-          fontSize: 9.0,
-          fontWeight: FontWeight.bold,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w800,
           letterSpacing: 0.3,
         ),
       ),
