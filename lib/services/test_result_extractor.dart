@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:archive/archive.dart';
+import 'date_parser_helper.dart';
 
 /// Data extraction engine for automatic ballistic machine file parsing
 class ExtractedResults {
@@ -776,46 +777,64 @@ class TestResultExtractor {
       }
     }
 
-    final dateStr = find(['date', 'time', 'test time', 'test date']);
+    final dateStr = find([
+      'date',
+      'date/time',
+      'date & time',
+      'test date',
+      'date of test',
+      'measuring date',
+      'datum',
+      'test datum',
+      'fired',
+      'time',
+      'test time',
+    ]);
     if (dateStr != null && dateStr.isNotEmpty) {
-      final isDateLike = RegExp(r'\d{1,4}[.\/-]\d{1,2}[.\/-]\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2}|\d{1,2}\s+[A-Za-z]{3,9}').hasMatch(dateStr);
-      if (isDateLike) {
-        f['testTime'] = dateStr.trim();
-        f['testDate'] = dateStr.trim();
-        s.add('Date/Time: ${f['testTime']}');
+      final parsedDate = BallisticDateParser.parseDate(dateStr, preferDayFirst: true);
+      if (parsedDate != null) {
+        final normalized = BallisticDateParser.normalizeToCanonical(dateStr);
+        f['testTime'] = normalized;
+        f['testDate'] = normalized;
+        s.add('Date/Time: $normalized');
       }
     }
     if (f['testDate'] == null && content.isNotEmpty) {
-      // 1. Check Date header followed by date
+      // 1. Check Date header followed by date (supports ISO, European dd.MM.yyyy / dd. MM. yyyy, slash, and month names)
       final headerDateMatch = RegExp(
-        r'(?:DATE|Date\s*of\s*Test|Test\s*Date|Test\s*Time|Time)\s*[:=\t\s]*\r?\n?\s*('
-        r'[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
-        r'|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
-        r'|\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
+        r'(?:DATE\s*/?\s*TIME|DATE|Date\s*of\s*Test|Test\s*Date|Test\s*Time|Measuring\s*Date|Datum|Test\s*Datum|Fired\s*(?:On|Date)?|Time)\s*[:=\t\s]*\r?\n?\s*('
+        r'[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
+        r'|\d{1,2}\s*[-/.,\s]+\s*[A-Za-z]{3,9}\.?\s*[-/,\s]+\s*\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
+        r'|\d{1,2}\.\s*\d{1,2}\.\s*\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
+        r'|\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
         r'|\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
         r')',
         caseSensitive: false,
       ).firstMatch(content);
       if (headerDateMatch != null) {
-        final dVal = headerDateMatch.group(1)!.trim();
-        f['testTime'] = dVal;
-        f['testDate'] = dVal;
-        s.add('Date/Time: $dVal');
+        final rawVal = headerDateMatch.group(1)!.trim();
+        final normalized = BallisticDateParser.normalizeToCanonical(rawVal);
+        f['testTime'] = normalized;
+        f['testDate'] = normalized;
+        s.add('Date/Time: $normalized');
       } else {
         // 2. Search standalone date formats anywhere in content
         final anyDateMatch = RegExp(
           r'\b('
-          r'[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
-          r'|\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}'
+          r'[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
+          r'|\d{1,2}\s*[-/.,\s]+\s*[A-Za-z]{3,9}\.?\s*[-/,\s]+\s*\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
+          r'|\d{1,2}\.\s*\d{1,2}\.\s*\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?'
+          r'|\d{1,2}[\/-]\d{1,2}[\/-]\d{4}'
           r'|\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}'
           r')\b',
           caseSensitive: false,
         ).firstMatch(content);
         if (anyDateMatch != null) {
-          final dVal = anyDateMatch.group(1)!.trim();
-          f['testTime'] = dVal;
-          f['testDate'] = dVal;
-          s.add('Date/Time: $dVal');
+          final rawVal = anyDateMatch.group(1)!.trim();
+          final normalized = BallisticDateParser.normalizeToCanonical(rawVal);
+          f['testTime'] = normalized;
+          f['testDate'] = normalized;
+          s.add('Date/Time: $normalized');
         }
       }
     }

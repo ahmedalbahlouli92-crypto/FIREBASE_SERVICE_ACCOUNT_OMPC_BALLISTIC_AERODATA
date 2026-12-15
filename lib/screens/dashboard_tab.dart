@@ -7,6 +7,7 @@ import '../widgets/dashboard_modern_widgets.dart';
 import '../services/report_helper.dart';
 import '../services/report_generator.dart';
 import '../services/svg_chart_generator.dart';
+import '../services/date_parser_helper.dart';
 import 'entry_tab.dart';
 
 class DashboardTab extends StatefulWidget {
@@ -116,59 +117,14 @@ class _DashboardTabState extends State<DashboardTab> {
   }
 
   /// Parses only strings that contain an explicit calendar date (never falls back to today for time-only strings).
-  DateTime? parseExplicitDate(String raw) {
-    final t = raw.trim();
-    if (t.isEmpty) return null;
-    try {
-      // ISO format: yyyy-MM-dd or yyyy-MM-dd HH:mm:ss or yyyy-MM-ddTHH:mm:ss
-      final isoMatch = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})\b').firstMatch(t);
-      if (isoMatch != null) {
-        final year = int.parse(isoMatch.group(1)!);
-        final month = int.parse(isoMatch.group(2)!);
-        final day = int.parse(isoMatch.group(3)!);
-        if (year >= 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-          return DateTime(year, month, day);
-        }
-      }
-      // Slash format: yyyy/MM/dd or M/d/yyyy or dd/MM/yyyy
-      final slashMatch = RegExp(r'^(\d{1,4})/(\d{1,2})/(\d{1,4})\b').firstMatch(t);
-      if (slashMatch != null) {
-        final a = int.parse(slashMatch.group(1)!);
-        final b = int.parse(slashMatch.group(2)!);
-        final c = int.parse(slashMatch.group(3)!);
-        if (a > 1000) {
-          // yyyy/MM/dd
-          return DateTime(a, b, c);
-        } else {
-          final year = c < 100 ? c + 2000 : c;
-          final month = a > 12 ? b : a;
-          final day = a > 12 ? a : b;
-          if (year >= 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-            return DateTime(year, month, day);
-          }
-        }
-      }
-      // Dash format: dd-MM-yyyy or MM-dd-yyyy
-      final dashMatch = RegExp(r'^(\d{1,2})-(\d{1,2})-(\d{2,4})\b').firstMatch(t);
-      if (dashMatch != null) {
-        final a = int.parse(dashMatch.group(1)!);
-        final b = int.parse(dashMatch.group(2)!);
-        final c = int.parse(dashMatch.group(3)!);
-        final year = c < 100 ? c + 2000 : c;
-        final month = a > 12 ? b : a;
-        final day = a > 12 ? a : b;
-        if (year >= 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-          return DateTime(year, month, day);
-        }
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
+  DateTime? parseExplicitDate(String raw, {bool preferDayFirst = true}) {
+    final d = BallisticDateParser.parseDate(raw, preferDayFirst: preferDayFirst);
+    if (d == null) return null;
+    return DateTime(d.year, d.month, d.day);
   }
 
   DateTime? parseTimestamp(String timestamp) {
-    final explicit = parseExplicitDate(timestamp);
+    final explicit = parseExplicitDate(timestamp, preferDayFirst: false);
     if (explicit != null) return explicit;
     final t = timestamp.trim();
     if (t.isEmpty) return null;
@@ -179,9 +135,9 @@ class _DashboardTabState extends State<DashboardTab> {
     return null;
   }
 
-  /// Strictly prioritize the user-filled test date (`testTime`) over submission `timestamp`.
+  /// Strictly prioritize the user-filled / report-extracted test date (`testTime`) over submission `timestamp`.
   DateTime? _resolveRecordDate(BallisticRecord r) {
-    return parseExplicitDate(r.testTime) ?? parseExplicitDate(r.timestamp) ?? parseTimestamp(r.timestamp);
+    return BallisticDateParser.resolveRecordDay(r) ?? parseTimestamp(r.timestamp);
   }
 
   bool _matchesTimePeriod(DateTime? d, String time, DateTime now, DateTimeRange? customRange) {
@@ -300,7 +256,7 @@ class _DashboardTabState extends State<DashboardTab> {
 
     // Extract available production years for Lot Acceptance (Req 7)
     final availableLotYears = widget.records
-        .map((r) => extractLotYear(r.lotNo, r.timestamp))
+        .map((r) => extractLotYear(r.lotNo, r.testTime.trim().isNotEmpty ? r.testTime : r.timestamp))
         .whereType<int>()
         .toSet()
         .toList()
@@ -314,7 +270,7 @@ class _DashboardTabState extends State<DashboardTab> {
 
     // Isolate Lot Acceptance records to the selected year alone
     final List<BallisticRecord> baseRecords = isLotAcceptance
-        ? widget.records.where((r) => extractLotYear(r.lotNo, r.timestamp) == effectiveLotYear).toList()
+        ? widget.records.where((r) => extractLotYear(r.lotNo, r.testTime.trim().isNotEmpty ? r.testTime : r.timestamp) == effectiveLotYear).toList()
         : widget.records;
 
     // Extract unique lots and calibers from baseRecords
@@ -2956,28 +2912,30 @@ class _DashboardTabState extends State<DashboardTab> {
     if (timePeriod == 'Daily') {
       timeLabel = 'Daily (${_formatDate(now)})';
       exportRecords = exportRecords.where((r) {
-        final d = parseTimestamp(r.timestamp);
+        final d = _resolveRecordDate(r);
         if (d == null) return false;
         return d.year == now.year && d.month == now.month && d.day == now.day;
       }).toList();
     } else if (timePeriod == 'Weekly') {
       timeLabel = 'Weekly (Last 7 Days)';
       exportRecords = exportRecords.where((r) {
-        final d = parseTimestamp(r.timestamp);
+        final d = _resolveRecordDate(r);
         if (d == null) return false;
-        return now.difference(d).inDays <= 7;
+        final diff = DateTime(now.year, now.month, now.day).difference(DateTime(d.year, d.month, d.day)).inDays;
+        return diff >= 0 && diff <= 6;
       }).toList();
     } else if (timePeriod == 'Monthly') {
       timeLabel = 'Monthly (Last 30 Days)';
       exportRecords = exportRecords.where((r) {
-        final d = parseTimestamp(r.timestamp);
+        final d = _resolveRecordDate(r);
         if (d == null) return false;
-        return now.difference(d).inDays <= 30;
+        final diff = DateTime(now.year, now.month, now.day).difference(DateTime(d.year, d.month, d.day)).inDays;
+        return diff >= 0 && diff <= 30;
       }).toList();
     } else if (timePeriod == 'Yearly') {
       timeLabel = 'Yearly (${now.year})';
       exportRecords = exportRecords.where((r) {
-        final d = parseTimestamp(r.timestamp);
+        final d = _resolveRecordDate(r);
         if (d == null) return false;
         return d.year == now.year;
       }).toList();
@@ -2986,7 +2944,7 @@ class _DashboardTabState extends State<DashboardTab> {
       final end = DateTime(customRange.end.year, customRange.end.month, customRange.end.day, 23, 59, 59);
       timeLabel = '${_formatDate(start)} to ${_formatDate(end)}';
       exportRecords = exportRecords.where((r) {
-        final d = parseTimestamp(r.timestamp);
+        final d = _resolveRecordDate(r);
         if (d == null) return false;
         return (d.isAfter(start) || d.isAtSameMomentAs(start)) &&
                (d.isBefore(end) || d.isAtSameMomentAs(end));
@@ -3480,7 +3438,7 @@ class _DashboardTabState extends State<DashboardTab> {
             final statusClass = r.status.toLowerCase().replaceAll(' ', '-');
             buffer.writeln('''
         <tr>
-          <td>${r.timestamp}</td>
+          <td>${r.testTime.trim().isNotEmpty ? r.testTime.trim() : r.timestamp}</td>
           <td>${r.operators}</td>
           <td>${r.shift}</td>
           <td>${r.lotNo}</td>

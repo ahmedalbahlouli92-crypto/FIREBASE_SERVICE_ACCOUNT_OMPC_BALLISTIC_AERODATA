@@ -3067,24 +3067,6 @@ class ReportGenerator {
     $wordSignaturesHtml
     </div>
   </div>
-  <script>
-    (function() {
-      function fitToSingleA4Page() {
-        var el = document.querySelector('.cert-wrapper');
-        if (!el) return;
-        el.style.zoom = '1';
-        var maxH = 1030;
-        var h = el.scrollHeight;
-        if (h > maxH) {
-          var scale = Math.max(0.70, maxH / h);
-          el.style.zoom = scale.toFixed(3);
-        }
-      }
-      window.addEventListener('load', fitToSingleA4Page);
-      window.addEventListener('beforeprint', fitToSingleA4Page);
-      setTimeout(fitToSingleA4Page, 60);
-    })();
-  </script>
 </body>
 </html>
 ''');
@@ -3278,6 +3260,29 @@ class ReportGenerator {
     }
 
     buffer.writeln('''
+  <script>
+    (function() {
+      function fitCertToSingleA4Page() {
+        var el = document.querySelector('.cert-wrapper');
+        if (!el) return;
+        el.style.zoom = '1';
+        el.style.height = 'auto';
+        el.style.minHeight = '0px';
+        var maxH = 1062;
+        var h = el.scrollHeight;
+        if (h > maxH) {
+          var scale = Math.max(0.68, maxH / h);
+          el.style.zoom = scale.toFixed(3);
+          el.style.height = Math.floor(maxH / scale) + 'px';
+        } else {
+          el.style.height = maxH + 'px';
+        }
+      }
+      window.addEventListener('load', fitCertToSingleA4Page);
+      window.addEventListener('beforeprint', fitCertToSingleA4Page);
+      setTimeout(fitCertToSingleA4Page, 80);
+    })();
+  </script>
 </body>
 </html>
 ''');
@@ -3519,7 +3524,7 @@ class ReportGenerator {
     }
 
     String kvLine(String label, String value, {String valueColor = '#0f172a', bool boldValue = true}) {
-      return '<div class="kv-row"><span class="kv-k">$label</span><span class="kv-v" style="color: $valueColor; font-weight: ${boldValue ? '700' : '600'};">$value</span></div>';
+      return '<div class="kv-row"><span class="kv-k">$label<span class="kv-sep">: </span></span><span class="kv-v" style="color: $valueColor; font-weight: ${boldValue ? '700' : '600'};">$value</span></div>';
     }
 
     final certTemplates = Map<String, dynamic>.from(adminRules['certificate_templates'] as Map? ?? {});
@@ -4217,107 +4222,139 @@ class ReportGenerator {
   <style>
     @page {
       size: A4 portrait;
-      margin: 4.5mm 6.5mm !important;
+      margin: 6mm 7.5mm !important;
     }
     @media print {
       @page {
         size: A4 portrait;
-        margin: 4.5mm 6.5mm !important;
+        margin: 6mm 7.5mm !important;
       }
       html, body {
         margin: 0 !important;
         padding: 0 !important;
         width: 100% !important;
+        height: 100% !important;
+        background: #ffffff !important;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
       .cert-wrapper {
         width: 100% !important;
         max-width: 100% !important;
+        height: 281mm;
         margin: 0 !important;
         padding: 0 !important;
+        box-shadow: none !important;
         box-sizing: border-box !important;
         page-break-inside: avoid !important;
         break-inside: avoid !important;
       }
     }
+    * {
+      box-sizing: border-box;
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       margin: 0;
-      padding: 4px 8px;
+      padding: 10px 0;
       color: #0f172a;
-      background-color: #ffffff;
+      background-color: #f1f5f9;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
     .cert-wrapper {
-      max-width: 880px;
+      width: 210mm;
+      max-width: 100%;
+      min-height: 297mm;
       margin: 0 auto;
+      padding: 6mm 7.5mm;
+      background-color: #ffffff;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.10);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
       box-sizing: border-box;
+    }
+    .cert-main {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .table-fill {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .cert-footer {
+      flex: 0 0 auto;
+      padding-top: 10px;
+      page-break-inside: avoid;
     }
     .header-table {
       width: 100%;
       border-collapse: collapse;
       border-bottom: 1.5px solid #cbd5e1;
-      margin-bottom: 4px;
+      margin-bottom: 6px;
     }
     .header-table td {
       border: none !important;
       background: none !important;
-      padding: 0 0 3px 0 !important;
+      padding: 0 0 4px 0 !important;
     }
     .title-section {
       text-align: center;
-      margin: 3px 0 4px 0;
+      margin: 4px 0 6px 0;
     }
     .title-section h1 {
-      font-size: 13pt;
+      font-size: 14pt;
       font-weight: 800;
       color: #0f172a;
-      letter-spacing: 0.4px;
-      margin: 0 0 1px 0;
+      letter-spacing: 0.45px;
+      margin: 0 0 2px 0;
       text-transform: uppercase;
     }
     .caliber-lot-bar {
-      font-size: 9.5pt;
+      font-size: 10pt;
       font-weight: 700;
       color: #0369a1;
-      margin-bottom: 3px;
+      margin-bottom: 4px;
     }
     .title-line {
-      height: 2px;
+      height: 2.5px;
       width: 100%;
       background: linear-gradient(90deg, #0284c7, #06b6d4);
-      margin-top: 2px;
+      margin-top: 3px;
     }
     .details-strip {
       width: 100%;
       border-collapse: collapse;
-      margin: 4px 0;
+      margin: 6px 0;
       background-color: #f8fafc;
       border: 1px solid #cbd5e1;
     }
     .details-strip td {
-      padding: 3.5px 8px;
-      font-size: 8pt;
+      padding: 5.5px 10px;
+      font-size: 9pt;
       border: none !important;
     }
     .section-title {
-      font-size: 8.2pt;
+      font-size: 9.2pt;
       font-weight: 800;
       color: #0f172a;
-      border-bottom: 1.2px solid #cbd5e1;
-      padding-bottom: 1.5px;
-      margin: 4px 0 4px 0;
+      border-bottom: 1.5px solid #cbd5e1;
+      padding-bottom: 2.5px;
+      margin: 7px 0 6px 0;
       text-transform: uppercase;
-      letter-spacing: 0.35px;
+      letter-spacing: 0.4px;
     }
     .results-table {
       width: 100%;
+      flex: 1 1 auto;
+      height: 100%;
       border-collapse: collapse;
-      border: 1.2px solid #94a3b8;
-      margin-bottom: 5px;
-      font-size: 7.5pt;
+      border: 1.4px solid #94a3b8;
+      margin-bottom: 0;
+      font-size: 8.5pt;
     }
     .results-table th {
       background-color: #0f172a;
@@ -4325,18 +4362,18 @@ class ReportGenerator {
       font-weight: 700;
       text-align: center;
       vertical-align: middle;
-      padding: 4px 4px;
+      padding: 6.5px 5px;
       border: 1px solid #334155;
-      font-size: 7.3pt;
+      font-size: 8.1pt;
       text-transform: uppercase;
-      letter-spacing: 0.25px;
+      letter-spacing: 0.3px;
     }
     .results-table td {
       border: 1px solid #cbd5e1;
-      padding: 2.8px 4.5px;
+      padding: 5px 6.5px;
       vertical-align: middle;
-      font-size: 7.4pt;
-      line-height: 1.18;
+      font-size: 8.4pt;
+      line-height: 1.28;
     }
     .alt-row {
       background-color: #f8fafc;
@@ -4344,7 +4381,7 @@ class ReportGenerator {
     .test-name-cell {
       color: #0369a1;
       font-weight: 800;
-      font-size: 7.6pt;
+      font-size: 8.6pt;
       text-align: center;
       background-color: #f0f9ff;
     }
@@ -4352,7 +4389,7 @@ class ReportGenerator {
       color: #0284c7;
       font-weight: 800;
       text-align: center;
-      font-size: 7.3pt;
+      font-size: 8.3pt;
       white-space: nowrap;
       background-color: #f8fafc;
     }
@@ -4361,33 +4398,36 @@ class ReportGenerator {
       font-weight: 600;
       color: #334155;
       white-space: nowrap;
-      font-size: 7.3pt;
+      font-size: 8.3pt;
     }
     .kv-cell {
       text-align: left;
-      padding: 2.5px 5px !important;
+      padding: 4px 7px !important;
     }
     .kv-row {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
-      gap: 5px;
-      padding: 1px 0;
+      gap: 6px;
+      padding: 2px 0;
       border-bottom: 1px dashed #e2e8f0;
     }
     .kv-row:last-child {
       border-bottom: none;
     }
+    .kv-sep {
+      display: none;
+    }
     .kv-k {
       color: #475569;
       font-weight: 600;
-      font-size: 7.1pt;
+      font-size: 8.1pt;
       white-space: nowrap;
     }
     .kv-v {
       color: #0f172a;
       font-weight: 700;
-      font-size: 7.3pt;
+      font-size: 8.3pt;
       text-align: right;
       white-space: nowrap;
     }
@@ -4401,13 +4441,13 @@ class ReportGenerator {
     }
     .rem-cell {
       text-align: center;
-      font-size: 7pt;
+      font-size: 7.4pt;
       color: #475569;
     }
     .signatures-table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 5px;
+      margin-top: 8px;
       border: none;
       page-break-inside: avoid;
     }
@@ -4415,13 +4455,14 @@ class ReportGenerator {
 </head>
 <body>
   <div class="cert-wrapper">
+    <div class="cert-main">
     <!-- Corporate Header Text & Logo Section -->
     <table class="header-table">
       <tr>
         <td style="width: 68%; text-align: left; vertical-align: middle;">
-          <div style="font-size: 14.5px; font-weight: 800; color: #0f172a;">Oman Munition Production Company</div>
-          <div style="font-size: 11px; font-weight: 700; color: #475569; margin-top: 1px;">QC And Engineering Department &bull; Ballistic Lab Section</div>
-          <div style="font-size: 10px; font-style: italic; color: #64748b; margin-top: 1px;">Final Lot Acceptance Certificate</div>
+          <div style="font-size: 15px; font-weight: 800; color: #0f172a;">Oman Munition Production Company</div>
+          <div style="font-size: 11.5px; font-weight: 700; color: #475569; margin-top: 1px;">QC And Engineering Department &bull; Ballistic Lab Section</div>
+          <div style="font-size: 10.5px; font-style: italic; color: #64748b; margin-top: 1px;">Final Lot Acceptance Certificate</div>
         </td>
         <td style="width: 32%; text-align: right; vertical-align: middle;">
           $logoHtml
@@ -4450,6 +4491,7 @@ class ReportGenerator {
 
     <!-- Acceptance Test Results -->
     <h3 class="section-title">Acceptance Test Results</h3>
+    <div class="table-fill">
     <table class="results-table">
       <thead>
         <tr>
@@ -4464,16 +4506,19 @@ class ReportGenerator {
       <tbody>
 ${certRowsBuffer.toString()}      </tbody>
     </table>
+    </div>
+    </div>
 
+    <div class="cert-footer">
     <!-- Unified Overall Lot Status + Sentencing Banner -->
-    <table style="width: 100%; border-collapse: collapse; margin-bottom: 5px; border: 1.5px solid ${hasRejection ? '#fca5a5' : '#86efac'}; background-color: ${hasRejection ? '#fef2f2' : '#f0fdf4'}; page-break-inside: avoid;">
+    <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px; border: 1.5px solid ${hasRejection ? '#fca5a5' : '#86efac'}; background-color: ${hasRejection ? '#fef2f2' : '#f0fdf4'}; page-break-inside: avoid;">
       <tr>
-        <td style="border: none; padding: 5px 10px; vertical-align: middle;">
-          <div style="font-size: 8pt; font-weight: 800; color: #1e293b; text-transform: uppercase; letter-spacing: 0.3px;">Overall Lot Acceptance Status &amp; Sentencing</div>
-          <div style="font-size: 7.7pt; font-weight: 600; color: #334155; margin-top: 2px; line-height: 1.25;">$sentenceRequirement</div>
+        <td style="border: none; padding: 6px 12px; vertical-align: middle;">
+          <div style="font-size: 8.5pt; font-weight: 800; color: #1e293b; text-transform: uppercase; letter-spacing: 0.3px;">Overall Lot Acceptance Status &amp; Sentencing</div>
+          <div style="font-size: 8.1pt; font-weight: 600; color: #334155; margin-top: 2px; line-height: 1.3;">$sentenceRequirement</div>
         </td>
-        <td style="border: none; padding: 5px 10px; text-align: right; vertical-align: middle; width: 115px;">
-          <span style="display: inline-block; font-size: 8.5pt; font-weight: 900; color: $overallStatusColor; background-color: ${hasRejection ? '#fee2e2' : '#dcfce7'}; padding: 3px 12px; border-radius: 4px; border: 1px solid ${hasRejection ? '#f87171' : '#4ade80'};">
+        <td style="border: none; padding: 6px 12px; text-align: right; vertical-align: middle; width: 120px;">
+          <span style="display: inline-block; font-size: 9pt; font-weight: 900; color: $overallStatusColor; background-color: ${hasRejection ? '#fee2e2' : '#dcfce7'}; padding: 4px 14px; border-radius: 4px; border: 1px solid ${hasRejection ? '#f87171' : '#4ade80'};">
             ${overallStatusText.toUpperCase()}
           </span>
         </td>
@@ -4483,27 +4528,68 @@ ${certRowsBuffer.toString()}      </tbody>
     <!-- Signatures Table -->
     <table class="signatures-table">
       <tr>
-        <td style="width: 33.33%; border: none; padding: 3px 6px; vertical-align: bottom; text-align: center;">
+        <td style="width: 33.33%; border: none; padding: 4px 6px; vertical-align: bottom; text-align: center;">
           $inspectorSigImg
           <div style="border-bottom: 1px solid #94a3b8; width: 82%; margin: 0 auto 4px auto;"></div>
-          <div style="font-size: 8.2pt; color: #1e293b; font-weight: 700;">Prepared By: <span style="font-weight: 500;">$inspectorName</span></div>
-          <div style="font-size: 7.5pt; color: #64748b; margin-top: 1px;">Ballistic Technician</div>
+          <div style="font-size: 8.4pt; color: #1e293b; font-weight: 700;">Prepared By: <span style="font-weight: 500;">$inspectorName</span></div>
+          <div style="font-size: 7.7pt; color: #64748b; margin-top: 1px;">Ballistic Technician</div>
         </td>
-        <td style="width: 33.33%; border: none; padding: 3px 6px; vertical-align: bottom; text-align: center;">
+        <td style="width: 33.33%; border: none; padding: 4px 6px; vertical-align: bottom; text-align: center;">
           $supervisorSigImg
           <div style="border-bottom: 1px solid #94a3b8; width: 82%; margin: 0 auto 4px auto;"></div>
-          <div style="font-size: 8.2pt; color: #1e293b; font-weight: 700;">Approved By: <span style="font-weight: 500;">$supervisorName</span></div>
-          <div style="font-size: 7.5pt; color: #64748b; margin-top: 1px;">Action Ballistic &amp; Engineering Supervisor</div>
+          <div style="font-size: 8.4pt; color: #1e293b; font-weight: 700;">Approved By: <span style="font-weight: 500;">$supervisorName</span></div>
+          <div style="font-size: 7.7pt; color: #64748b; margin-top: 1px;">Action Ballistic &amp; Engineering Supervisor</div>
         </td>
-        <td style="width: 33.33%; border: none; padding: 3px 6px; vertical-align: bottom; text-align: center;">
+        <td style="width: 33.33%; border: none; padding: 4px 6px; vertical-align: bottom; text-align: center;">
           $managerSigImg
           <div style="border-bottom: 1px solid #94a3b8; width: 82%; margin: 0 auto 4px auto;"></div>
-          <div style="font-size: 8.2pt; color: #1e293b; font-weight: 700;">Authorized By: <span style="font-weight: 500;">$managerName</span></div>
-          <div style="font-size: 7.5pt; color: #64748b; margin-top: 1px;">Acting QC &amp; Engineering Manager</div>
+          <div style="font-size: 8.4pt; color: #1e293b; font-weight: 700;">Authorized By: <span style="font-weight: 500;">$managerName</span></div>
+          <div style="font-size: 7.7pt; color: #64748b; margin-top: 1px;">Acting QC &amp; Engineering Manager</div>
         </td>
       </tr>
     </table>
+    </div>
   </div>
+  <script>
+    (function() {
+      function fitToSingleA4Page() {
+        var el = document.querySelector('.cert-wrapper');
+        if (!el) return;
+        el.style.zoom = '1';
+        el.style.height = 'auto';
+        el.style.minHeight = '0px';
+        var isPrint = window.matchMedia && window.matchMedia('print').matches;
+        // Exact A4 printable height (297mm - 12mm top/bottom margins = 285mm ≈ 1077px at 96dpi; target 1062px for safety)
+        var targetH = isPrint ? 1062 : 1122;
+        var naturalH = el.scrollHeight;
+        if (naturalH > targetH) {
+          var scale = Math.max(0.66, targetH / naturalH);
+          el.style.zoom = scale.toFixed(3);
+          el.style.height = Math.floor(targetH / scale) + 'px';
+        } else {
+          el.style.height = targetH + 'px';
+        }
+      }
+      window.addEventListener('load', fitToSingleA4Page);
+      window.addEventListener('beforeprint', function() {
+        var el = document.querySelector('.cert-wrapper');
+        if (!el) return;
+        el.style.zoom = '1';
+        el.style.height = 'auto';
+        el.style.minHeight = '0px';
+        var maxH = 1062;
+        var h = el.scrollHeight;
+        if (h > maxH) {
+          var scale = Math.max(0.66, maxH / h);
+          el.style.zoom = scale.toFixed(3);
+          el.style.height = Math.floor(maxH / scale) + 'px';
+        } else {
+          el.style.height = maxH + 'px';
+        }
+      });
+      setTimeout(fitToSingleA4Page, 60);
+    })();
+  </script>
 </body>
 </html>
 ''');
@@ -4530,7 +4616,10 @@ ${certRowsBuffer.toString()}      </tbody>
     final cleanLotNo = records.isNotEmpty ? records.first.lotNo.trim() : 'Lot';
     final title = '${cleanCaliber}_Final_Lot_Acceptance_Certificate_$cleanLotNo'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
 
-    final body = _extractReportBody(html);
+    // Strip <script> block so Word does not show raw script text
+    final body = _extractReportBody(html)
+        .replaceAll(RegExp(r'<script[\s\S]*?</script>', caseSensitive: false), '')
+        .trim();
 
     return '''
 <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
@@ -4540,7 +4629,7 @@ ${certRowsBuffer.toString()}      </tbody>
   <style>
     @page Section1 {
       size: 595.3pt 841.9pt;
-      margin: 16.0pt 22.0pt 14.0pt 22.0pt;
+      margin: 14.0pt 18.0pt 12.0pt 18.0pt;
       mso-header-margin: 0pt;
       mso-footer-margin: 0pt;
     }
@@ -4550,28 +4639,35 @@ ${certRowsBuffer.toString()}      </tbody>
       mso-margin-bottom-alt: 0pt;
       mso-line-height-rule: exactly;
     }
-    body { font-family: Calibri, Arial, sans-serif; font-size: 9pt; color: #000000; margin: 0; padding: 0; line-height: 1.25; }
-    .cert-wrapper { width: 100%; margin: 0; }
-    .header-table { width: 100%; border-collapse: collapse; margin-bottom: 6pt; }
-    .header-table td { border: none !important; padding: 0 !important; }
-    .title-section { text-align: center; margin-bottom: 6pt; }
-    .title-section h1 { font-size: 14pt; font-weight: bold; color: #000000; margin: 0 0 2.5pt 0; text-transform: uppercase; line-height: 1.15; }
-    .caliber-subtitle { font-size: 11pt; font-weight: bold; color: #000000; margin-bottom: 2pt; text-align: center; }
-    .lot-subtitle { font-size: 10pt; font-weight: bold; color: #334155; text-align: center; }
-    .title-line { height: 2px; width: 100%; background-color: #06b6d4; margin-top: 4pt; margin-bottom: 6pt; border-bottom: 2px solid #06b6d4; }
-    .section-title { font-size: 9.5pt; font-weight: bold; color: #0f172a; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 2pt; margin-top: 5pt; margin-bottom: 4pt; text-transform: uppercase; }
-    .details-table { width: 100%; border-collapse: collapse; margin-bottom: 5pt; }
-    .details-table td { border: none !important; padding: 3pt 4pt; font-size: 9pt; }
+    body { font-family: Calibri, Arial, sans-serif; font-size: 8pt; color: #0f172a; margin: 0; padding: 0; line-height: 1.18; }
+    .cert-wrapper { width: 100%; margin: 0; padding: 0; }
+    .header-table { width: 100%; border-collapse: collapse; border-bottom: 1.5pt solid #cbd5e1; margin-bottom: 4pt; }
+    .header-table td { border: none !important; padding: 0 0 3pt 0 !important; }
+    .title-section { text-align: center; margin: 3pt 0 5pt 0; }
+    .title-section h1 { font-size: 13pt; font-weight: bold; color: #0f172a; margin: 0 0 2pt 0; text-transform: uppercase; line-height: 1.15; }
+    .caliber-lot-bar { font-size: 9.5pt; font-weight: bold; color: #0369a1; margin-bottom: 3pt; text-align: center; }
+    .title-line { height: 2pt; width: 100%; background-color: #0284c7; border-bottom: 2pt solid #0284c7; margin-top: 2pt; }
+    .details-strip { width: 100%; border-collapse: collapse; margin: 4pt 0; background-color: #f8fafc; border: 1pt solid #cbd5e1; }
+    .details-strip td { border: none !important; padding: 3pt 6pt; font-size: 8pt; }
+    .section-title { font-size: 8.5pt; font-weight: bold; color: #0f172a; border-bottom: 1.2pt solid #cbd5e1; padding-bottom: 1.5pt; margin: 4pt 0 4pt 0; text-transform: uppercase; }
     table { border-collapse: collapse; width: 100%; }
-    table.results-table { border-collapse: collapse; width: 100%; border: 1px solid #cbd5e1; margin-bottom: 6pt; }
-    table.results-table th { background-color: #f1f5f9; color: #1e293b; font-weight: bold; text-align: center; border: 1px solid #cbd5e1; padding: 4.5pt 3pt; font-size: 8.5pt; text-transform: uppercase; }
-    table.results-table td { border: 1px solid #cbd5e1; padding: 4pt 3.5pt; font-size: 8.5pt; vertical-align: middle; line-height: 1.25; }
-    .test-name-cell { color: #0284c7; font-weight: bold; font-size: 8.8pt; text-align: center; }
-    .temp-cell { color: #0284c7; font-weight: bold; text-align: center; font-size: 8.5pt; }
-    .status-cell { text-align: center; font-size: 8.5pt; }
-    .sentence-box { padding: 6pt 8pt; border: 1px solid #cbd5e1; border-radius: 4px; background-color: #f8fafc; font-size: 9pt; font-weight: bold; color: #1e293b; line-height: 1.3; margin-bottom: 6pt; }
-    .signatures-table { border: none !important; margin-top: 8pt; width: 100%; }
-    .signatures-table td { border: none !important; padding: 3pt 4pt; vertical-align: bottom; text-align: center; font-size: 8.5pt; }
+    table.results-table { border-collapse: collapse; width: 100%; border: 1pt solid #94a3b8; margin-bottom: 5pt; }
+    table.results-table th { background-color: #0f172a; color: #ffffff; font-weight: bold; text-align: center; border: 1pt solid #334155; padding: 3.5pt 3pt; font-size: 7.5pt; text-transform: uppercase; }
+    table.results-table td { border: 0.75pt solid #cbd5e1; padding: 2.5pt 4pt; font-size: 7.5pt; vertical-align: middle; line-height: 1.15; }
+    .alt-row { background-color: #f8fafc; }
+    .test-name-cell { color: #0369a1; font-weight: bold; font-size: 7.8pt; text-align: center; background-color: #f0f9ff; }
+    .temp-cell { color: #0284c7; font-weight: bold; text-align: center; font-size: 7.5pt; background-color: #f8fafc; }
+    .sample-cell { text-align: center; font-weight: bold; color: #334155; font-size: 7.5pt; }
+    .kv-cell { text-align: left; padding: 2pt 4pt !important; }
+    .kv-row { padding: 1pt 0; border-bottom: 0.5pt dashed #e2e8f0; font-size: 7.3pt; }
+    .kv-sep { display: inline; }
+    .kv-k { color: #475569; font-weight: bold; }
+    .kv-v { color: #0f172a; font-weight: bold; }
+    .muted { color: #94a3b8; font-style: italic; }
+    .status-cell { text-align: center; font-size: 7.5pt; }
+    .rem-cell { text-align: center; font-size: 7pt; color: #475569; }
+    .signatures-table { border: none !important; margin-top: 6pt; width: 100%; }
+    .signatures-table td { border: none !important; padding: 3pt 4pt; vertical-align: bottom; text-align: center; font-size: 8pt; }
     .ref-footer { display: none; }
   </style>
 </head>

@@ -10,6 +10,7 @@ import '../services/report_helper.dart';
 import '../services/report_generator.dart';
 import '../services/ai_analysis_service.dart';
 import '../services/epvat_formula_helper.dart';
+import '../services/date_parser_helper.dart';
 import '../widgets/inspection_analytics_panel.dart';
 import 'entry_tab.dart';
 
@@ -3063,10 +3064,21 @@ class _HistoryTabState extends State<HistoryTab> {
                         ? epv21ActSD.text.trim()
                         : (epv52ActSD.text.trim().isNotEmpty ? epv52ActSD.text.trim() : (epv54ActSD.text.trim().isNotEmpty ? epv54ActSD.text.trim() : r.actionTimeSD));
 
+                    final rawEditedTestTime = testTimeController.text.trim();
+                    final normalizedEditedTestTime = rawEditedTestTime.isNotEmpty
+                        ? BallisticDateParser.normalizeToCanonical(rawEditedTestTime)
+                        : rawEditedTestTime;
+                    final rawEditedTs = timestampController.text.trim();
+                    final syncedTimestamp = (rawEditedTestTime.isNotEmpty &&
+                            (rawEditedTs == r.timestamp.trim() || rawEditedTs.isEmpty) &&
+                            BallisticDateParser.parseDate(rawEditedTestTime, preferDayFirst: true) != null)
+                        ? BallisticDateParser.buildTimestampForTestTime(normalizedEditedTestTime, DateTime.now())
+                        : rawEditedTs;
+
                     final updated = r.copyWith(
                       testName: editTestName,
-                      timestamp: timestampController.text.trim(),
-                      testTime: testTimeController.text.trim(),
+                      timestamp: syncedTimestamp,
+                      testTime: normalizedEditedTestTime,
                       operators: operatorsController.text.trim(),
                       shift: editShift,
                       caliber: editCaliber,
@@ -3605,6 +3617,9 @@ class _HistoryTabState extends State<HistoryTab> {
   DateTime? _tryParseDateTimeString(String input) {
     final s = input.trim();
     if (s.isEmpty) return null;
+
+    final unified = BallisticDateParser.parseDate(s, preferDayFirst: true);
+    if (unified != null) return unified;
 
     final iso = DateTime.tryParse(s);
     if (iso != null) return iso;

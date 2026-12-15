@@ -15,6 +15,7 @@ import '../services/report_helper.dart';
 import '../services/test_result_extractor.dart';
 import '../services/docx_text_extractor.dart';
 import '../services/image_text_extractor.dart';
+import '../services/date_parser_helper.dart';
 
 /// Formatter restricting Action Time inputs to at most 2 digits before decimal (supports 00.000, 1.5, 12.345)
 class ActionTimeInputFormatter extends TextInputFormatter {
@@ -1657,8 +1658,9 @@ class _EntryTabState extends State<EntryTab> {
     final now = DateTime.now();
     DateTime initial = now;
     try {
-      if (_testTimeController.text.trim().isNotEmpty) {
-        initial = DateFormat('yyyy-MM-dd HH:mm:ss').parse(_testTimeController.text.trim());
+      final raw = _testTimeController.text.trim();
+      if (raw.isNotEmpty) {
+        initial = BallisticDateParser.parseDate(raw, preferDayFirst: true) ?? now;
       }
     } catch (_) {}
 
@@ -3933,8 +3935,13 @@ class _EntryTabState extends State<EntryTab> {
 
   BallisticRecord _buildCurrentRecord({String refNo = 'PREVIEW'}) {
     final now = DateTime.now();
-    // Format timestamp exactly like Node version (e.g. "6/23/2026 4:30:15 PM")
-    final String formattedDate = DateFormat('M/d/yyyy h:mm:ss a').format(now);
+    final String rawTestTime = _testTimeController.text.trim();
+    final String effectiveTestTime = rawTestTime.isNotEmpty
+        ? BallisticDateParser.normalizeToCanonical(rawTestTime, defaultTime: now)
+        : DateFormat('yyyy-MM-dd HH:mm:ss').format(now);
+    // Anchor record timestamp to the user-filled / report-extracted test date
+    // so previous-day reports are ALWAYS registered on their actual test day, never today.
+    final String formattedDate = BallisticDateParser.buildTimestampForTestTime(effectiveTestTime, now);
 
     final String finalLotNo;
     if (widget.currentModule == 'Lot Acceptance Test') {
@@ -4144,7 +4151,7 @@ class _EntryTabState extends State<EntryTab> {
           testName: _testName,
           pressureBar: '',
           viscosity: '',
-          testTime: _testTimeController.text.trim().isNotEmpty ? _testTimeController.text.trim() : formattedDate,
+          testTime: effectiveTestTime,
           gp6Serial: _gp6SerialController.text.trim(),
           userRole: widget.userRole,
           samplingLocation: _locationController.text.trim().isNotEmpty ? _locationController.text.trim() : (_allSampleLocations.isNotEmpty ? _allSampleLocations.first : ''),
@@ -4270,7 +4277,7 @@ class _EntryTabState extends State<EntryTab> {
           testName: _testName,
           pressureBar: '',
           viscosity: '',
-          testTime: _testTimeController.text.trim().isNotEmpty ? _testTimeController.text.trim() : formattedDate,
+          testTime: effectiveTestTime,
           gp6Serial: '',
           userRole: widget.userRole,
           samplingLocation: _locationController.text.trim().isNotEmpty ? _locationController.text.trim() : (_allSampleLocations.isNotEmpty ? _allSampleLocations.first : ''),
@@ -4324,7 +4331,7 @@ class _EntryTabState extends State<EntryTab> {
           testName: _testName,
           pressureBar: _testName == 'Waterproof Test' ? _pressureController.text.trim() : '',
           viscosity: _testName == 'Waterproof Test' ? _viscosityController.text.trim() : '',
-          testTime: _testTimeController.text.trim().isNotEmpty ? _testTimeController.text.trim() : formattedDate,
+          testTime: effectiveTestTime,
           gp6Serial: (_testName == 'EPVAT test' || _testName == 'Propellant Test') ? _gp6SerialController.text.trim() : '',
           userRole: widget.userRole,
           samplingLocation: (widget.currentModule == 'Component Test' && _isAccuracyOrBullet)
@@ -5559,7 +5566,10 @@ class _EntryTabState extends State<EntryTab> {
 
       final testTimeVal = getVal('testTime', 'test_time', 'testDate', 'test_date')?.toString().trim();
       if (testTimeVal != null && testTimeVal.isNotEmpty) {
-        _testTimeController.text = testTimeVal;
+        _testTimeController.text = BallisticDateParser.normalizeToCanonical(
+          testTimeVal,
+          defaultTime: DateTime.now(),
+        );
         count++;
       }
 

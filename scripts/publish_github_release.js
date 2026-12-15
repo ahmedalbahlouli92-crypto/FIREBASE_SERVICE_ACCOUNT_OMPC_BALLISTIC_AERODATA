@@ -19,25 +19,20 @@ function getGitHubToken() {
 const GITHUB_TOKEN = getGitHubToken();
 const OWNER = 'ahmedalbahlouli92-crypto';
 const REPO = 'FIREBASE_SERVICE_ACCOUNT_OMPC_BALLISTIC_AERODATA';
-const TAG_NAME = 'v2.0.15';
-const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.15 (Test Date Distribution Fix & Guaranteed 1-Page Final Lot Certificate)';
-const BODY = `## OMPC Ballistic AeroData v2.0.14
+const TAG_NAME = 'v2.0.16';
+const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.16 (Automatic Test Date Registration, Full-Page A4 Lot Certificate & Hero Master SPC Matrix)';
+const BODY = `## OMPC Ballistic AeroData v2.0.16
 
-Major UX & analytical modernization across Dashboard, Inspection Logs, Log Entry, SPC Matrix, and Final Lot Acceptance Certificate:
-
-### Key Enhancements & Features:
-1. **Modern Executive Light Dashboard & Tabbed Workspace**:
-   - Crisp light canvas (#F4F7FB), unified single filter bar, and inline segmented workspace tabs (Overview | SPC Matrix | Distribution & Logs).
-2. **Tests Performed Activity (Day / Week / Month / Year) + Test-Type Breakdown**:
-   - Interactive 4-period cadence strip showing tests performed, rounds tested, pass rate, and clickable color-coded test-type chips (EPVAT, Accuracy, Function, Waterproof, Extraction, Stress, Terminal, etc.).
-3. **Lot Acceptance — Lots Tested by Caliber**:
-   - Displays unique production lot counts per caliber family and exact specification (5.56 SS109, .223 55gr, .223 69gr, 5.45, 7.62, 9mm) plus inline lot badges in Tested Caliber Volume.
-4. **Analyzed & Compact Inspection Logs**:
-   - Single-row telemetry & clickable test-type ribbon with expandable 4-card breakdown, merged header/workflow bar, and maximized log table viewport.
-5. **Modernized Log Entry & Ultra-Compact Light SPC Matrix**:
-   - Clean slate inputs, structured Trial Identity / Test Parameters sections, and a compact 2-row light-themed SPC toolbar giving maximum space to SPC graphs.
-6. **Rule-Aligned 1-Page Final Lot Acceptance Certificate**:
-   - Pulls active caliber rules from Controls for all 8 tests, isolates EPVAT +21 °C / +52 °C / -54 °C criteria with 1-to-1 labeled results & requirements, and fits cleanly on 1 A4 page.
+### Key Improvements & Fixes:
+1. **Automatic Previous-Day Test Date Registration**:
+   - Added unified BallisticDateParser supporting ISO, European dot (14.12.2026, 14. 12. 2026), slash (dd/MM/yyyy), dash, and month-name (Dec 14, 2026, 14 Dec 2026, 14-Dec-26) lab report formats.
+   - Normalized extracted/picked dates automatically and anchored both testTime and timestamp to the actual test day on submit and edit so previous-day reports never register under Today.
+2. **Full Single-Page A4 Final Lot Acceptance Certificate**:
+   - Fixed fitToSingleA4Page() placement inside the Final Lot Acceptance Certificate and Complete Lot Dossier HTML.
+   - Expanded the Acceptance Test Results table vertically so the certificate fills the entire single A4 page evenly with zero awkward whitespace and auto-scales cleanly for dense 8-test lots across Browser Print/PDF and Word (.doc).
+3. **Hero Master SPC Matrix + Mini Sparkline Switchers**:
+   - Redesigned SPC Matrix into an Executive Light Hero Master view with clickable right-rail sparkline test switchers (plus Hero | Grid mode toggle).
+   - Separated Std Deviation into its own aligned bottom bar sub-chart so Pressure/Velocity/Force curves zoom cleanly inside the shaded +/-3 sigma Safe Control Zone, with In Control / Watch Drift / Out of Control health badges and interactive hover tooltips.
 `;
 
 function request(options, postData) {
@@ -147,7 +142,7 @@ async function main() {
     { name: 'OMPC_Ballistic_AeroData.exe', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.exe' },
     { name: 'OMPC_Ballistic_AeroData_Portable.zip', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_Portable.zip' },
     { name: 'Force_Unlock_All.bat', path: 'C:\\Users\\user\\Desktop\\Force_Unlock_All.bat' },
-    { name: 'OMPC_Ballistic_AeroData_v2.0.15.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.15.apk' },
+    { name: 'OMPC_Ballistic_AeroData_v2.0.16.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.16.apk' },
     { name: 'OMPC_Ballistic_AeroData.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.apk' },
     { name: 'supabase_tables_setup.sql', path: path.join(__dirname, '..', 'supabase_tables_setup.sql') }
   ];
