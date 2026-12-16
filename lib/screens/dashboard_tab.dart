@@ -33,12 +33,14 @@ class _CadenceStats {
   final int rounds;
   final int passed;
   final Map<String, int> testTypeCounts;
+  final Map<String, Map<String, int>> testCaliberCounts;
 
   const _CadenceStats({
     required this.tests,
     required this.rounds,
     required this.passed,
     this.testTypeCounts = const {},
+    this.testCaliberCounts = const {},
   });
 
   double get passRate => tests > 0 ? (passed / tests) * 100.0 : 0.0;
@@ -168,6 +170,7 @@ class _DashboardTabState extends State<DashboardTab> {
     int rounds = 0;
     int passed = 0;
     final Map<String, int> typeCounts = {};
+    final Map<String, Map<String, int>> testCalCounts = {};
     for (final r in source) {
       final d = _resolveRecordDate(r);
       if (_matchesTimePeriod(d, period, now, null)) {
@@ -178,6 +181,12 @@ class _DashboardTabState extends State<DashboardTab> {
         }
         final tName = r.testName.trim().isNotEmpty ? r.testName.trim() : 'Other';
         typeCounts[tName] = (typeCounts[tName] ?? 0) + 1;
+        final rawCal = r.caliber.trim();
+        final calKey = rawCal.isNotEmpty
+            ? ReportGenerator.normalizeCaliberGroup(rawCal)
+            : 'Unspecified';
+        final calMap = testCalCounts.putIfAbsent(tName, () => <String, int>{});
+        calMap[calKey] = (calMap[calKey] ?? 0) + 1;
       }
     }
     return _CadenceStats(
@@ -185,6 +194,7 @@ class _DashboardTabState extends State<DashboardTab> {
       rounds: rounds,
       passed: passed,
       testTypeCounts: typeCounts,
+      testCaliberCounts: testCalCounts,
     );
   }
 
@@ -378,10 +388,25 @@ class _DashboardTabState extends State<DashboardTab> {
       testName: _selectedTestName,
     );
 
+    // Base records filtered by Shift & Lot (keeping all calibers & tests visible in the drill-down drawer)
+    final List<BallisticRecord> cadenceDrawerBase = _applyRecordFilters(
+      source: baseRecords,
+      shift: _selectedShift,
+      time: 'Overall',
+      lot: _selectedLot,
+      caliber: 'All',
+      testName: 'All',
+    );
+
     final dailyStats = _computeCadenceStats(cadenceBase, 'Daily', now);
     final weeklyStats = _computeCadenceStats(cadenceBase, 'Weekly', now);
     final monthlyStats = _computeCadenceStats(cadenceBase, 'Monthly', now);
     final yearlyStats = _computeCadenceStats(cadenceBase, 'Yearly', now);
+
+    final dailyDrawer = _computeCadenceStats(cadenceDrawerBase, 'Daily', now);
+    final weeklyDrawer = _computeCadenceStats(cadenceDrawerBase, 'Weekly', now);
+    final monthlyDrawer = _computeCadenceStats(cadenceDrawerBase, 'Monthly', now);
+    final yearlyDrawer = _computeCadenceStats(cadenceDrawerBase, 'Yearly', now);
 
     final List<CadencePeriodData> cadencePeriods = [
       CadencePeriodData(
@@ -394,6 +419,7 @@ class _DashboardTabState extends State<DashboardTab> {
         accentColor: const Color(0xFF0284C7),
         icon: Icons.today_rounded,
         testTypeBreakdown: dailyStats.testTypeCounts,
+        testCaliberBreakdown: dailyDrawer.testCaliberCounts,
       ),
       CadencePeriodData(
         timeFilterKey: 'Weekly',
@@ -405,6 +431,7 @@ class _DashboardTabState extends State<DashboardTab> {
         accentColor: const Color(0xFF6366F1),
         icon: Icons.date_range_rounded,
         testTypeBreakdown: weeklyStats.testTypeCounts,
+        testCaliberBreakdown: weeklyDrawer.testCaliberCounts,
       ),
       CadencePeriodData(
         timeFilterKey: 'Monthly',
@@ -416,6 +443,7 @@ class _DashboardTabState extends State<DashboardTab> {
         accentColor: const Color(0xFF0D9488),
         icon: Icons.calendar_month_rounded,
         testTypeBreakdown: monthlyStats.testTypeCounts,
+        testCaliberBreakdown: monthlyDrawer.testCaliberCounts,
       ),
       CadencePeriodData(
         timeFilterKey: 'Yearly',
@@ -427,6 +455,7 @@ class _DashboardTabState extends State<DashboardTab> {
         accentColor: const Color(0xFFD97706),
         icon: Icons.event_note_rounded,
         testTypeBreakdown: yearlyStats.testTypeCounts,
+        testCaliberBreakdown: yearlyDrawer.testCaliberCounts,
       ),
     ];
 
@@ -770,6 +799,8 @@ class _DashboardTabState extends State<DashboardTab> {
             TestActivityCadenceSection(
               periods: cadencePeriods,
               activeTimeFilter: _selectedTime,
+              activeTestFilter: _selectedTestName,
+              activeCaliberFilter: _selectedCaliber,
               totalOverallTests: cadenceBase.length,
               onSelectTimeFilter: (newTime) {
                 setState(() {
@@ -786,6 +817,30 @@ class _DashboardTabState extends State<DashboardTab> {
                     orElse: () => 'All',
                   );
                   _selectedTestName = (_selectedTestName == matched && matched != 'All') ? 'All' : matched;
+                });
+              },
+              onSelectPeriodTestCaliber: (periodKey, testName, caliberName) {
+                setState(() {
+                  _selectedTime = periodKey;
+                  final matchedTest = availableTestTypes.firstWhere(
+                    (t) => t.toLowerCase() == testName.toLowerCase() ||
+                        t.toLowerCase().contains(testName.toLowerCase()) ||
+                        testName.toLowerCase().contains(t.toLowerCase()),
+                    orElse: () => 'All',
+                  );
+                  final matchedCal = uniqueCalibers.firstWhere(
+                    (c) => c.toLowerCase() == caliberName.toLowerCase() ||
+                        ReportGenerator.isSameCaliberGroup(c, caliberName),
+                    orElse: () => 'All',
+                  );
+                  final bool isSameSelection =
+                      _selectedTestName == matchedTest && _selectedCaliber == matchedCal;
+                  if (isSameSelection) {
+                    _selectedCaliber = 'All';
+                  } else {
+                    _selectedTestName = matchedTest;
+                    _selectedCaliber = matchedCal;
+                  }
                 });
               },
             ),

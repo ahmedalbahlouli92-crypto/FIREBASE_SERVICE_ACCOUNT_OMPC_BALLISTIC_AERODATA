@@ -12,6 +12,7 @@ import '../services/ai_analysis_service.dart';
 import '../services/epvat_formula_helper.dart';
 import '../services/date_parser_helper.dart';
 import '../widgets/inspection_analytics_panel.dart';
+import '../widgets/dashboard_modern_widgets.dart';
 import 'entry_tab.dart';
 
 class HistoryTab extends StatefulWidget {
@@ -63,6 +64,7 @@ class _HistoryTabState extends State<HistoryTab> {
   final ScrollController _verticalScrollController = ScrollController();
   final ScrollController _horizontalScrollController = ScrollController();
   String _caliberFilter = 'All';
+  String _caliberFamilyTab = 'All'; // Quick caliber family tabs: All | 5.56 | 5.45 | 7.62 | 9mm
   String _testNameFilter = 'All';
   String _statusFilter = 'All';
   String _lotFilter = 'All';
@@ -3882,6 +3884,21 @@ class _HistoryTabState extends State<HistoryTab> {
         final timeA = a.testTime.trim().isNotEmpty ? a.testTime.trim() : a.timestamp.trim();
         return timeB.compareTo(timeA);
       });
+    // Quick Caliber Family Tab counts and filtering
+    final Map<String, int> familyCounts = {'All': displayRecords.length};
+    for (final fam in _majorCalibers) {
+      familyCounts[fam] = 0;
+    }
+    for (final r in displayRecords) {
+      final fam = _getMajorCaliber(r.caliber);
+      if (familyCounts.containsKey(fam)) {
+        familyCounts[fam] = (familyCounts[fam] ?? 0) + 1;
+      }
+    }
+    final List<BallisticRecord> visibleRecords = _caliberFamilyTab == 'All'
+        ? displayRecords
+        : displayRecords.where((r) => _getMajorCaliber(r.caliber) == _caliberFamilyTab).toList();
+
     final isDesktop = !kIsWeb && (Platform.isWindows || Platform.isMacOS);
 
     return Column(
@@ -4373,7 +4390,7 @@ class _HistoryTabState extends State<HistoryTab> {
         ),
         const SizedBox(height: 10.0),
 
-        // Logs table card (Full width to right side)
+        // Logs table card (Full width with integrated Quick Caliber Tabs bar)
         Expanded(
           child: Container(
             width: double.infinity,
@@ -4383,39 +4400,137 @@ class _HistoryTabState extends State<HistoryTab> {
               borderRadius: BorderRadius.circular(14.0),
               border: Border.all(color: const Color(0xFFE2E8F0)),
               boxShadow: const [
-                BoxShadow(color: Color(0x070F172A), blurRadius: 10, offset: Offset(0, 3)),
+                BoxShadow(color: Color(0x080F172A), blurRadius: 12, offset: Offset(0, 3)),
               ],
             ),
-            child: displayRecords.isEmpty
-                ? const Center(
-                    child: Text(
-                      'No inspection logs match the active filters.',
-                      style: TextStyle(color: Color(0xFF475569), fontSize: 13.5),
-                    ),
-                  )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final availableWidth = constraints.maxWidth;
-                      if (isLotAcceptance && _lotAcceptanceTab == 1) {
-                        return _buildCompletedLotsCaliberGroupedView(displayRecords);
-                      }
-                      if (availableWidth < 768.0) {
-                        return Scrollbar(
-                          controller: _horizontalScrollController,
-                          thumbVisibility: true,
-                          child: SingleChildScrollView(
-                            controller: _horizontalScrollController,
-                            scrollDirection: Axis.horizontal,
-                            child: SizedBox(
-                              width: 768.0,
-                              child: _buildInspectionLogTable(displayRecords),
-                            ),
-                          ),
-                        );
-                      }
-                      return _buildInspectionLogTable(displayRecords);
-                    },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Quick Caliber Family Tabs Strip (1-click switching)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF8FAFC),
+                    border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
                   ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: ['All', ..._majorCalibers].map((fam) {
+                              final count = familyCounts[fam] ?? 0;
+                              final isActive = _caliberFamilyTab == fam;
+                              if (fam != 'All' && count == 0 && !isActive) {
+                                return const SizedBox.shrink();
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6.0),
+                                child: InkWell(
+                                  onTap: () => setState(() => _caliberFamilyTab = fam),
+                                  borderRadius: BorderRadius.circular(7.0),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 140),
+                                    padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 4.0),
+                                    decoration: BoxDecoration(
+                                      color: isActive ? const Color(0xFF0284C7) : Colors.white,
+                                      borderRadius: BorderRadius.circular(7.0),
+                                      border: Border.all(
+                                        color: isActive ? const Color(0xFF0284C7) : const Color(0xFFCBD5E1),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          fam == 'All' ? 'All Calibers' : fam,
+                                          style: TextStyle(
+                                            fontSize: 11.0,
+                                            fontWeight: FontWeight.w700,
+                                            color: isActive ? Colors.white : const Color(0xFF334155),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 5.0),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5.0, vertical: 0.5),
+                                          decoration: BoxDecoration(
+                                            color: isActive
+                                                ? Colors.white.withValues(alpha: 0.22)
+                                                : const Color(0xFFF1F5F9),
+                                            borderRadius: BorderRadius.circular(8.0),
+                                          ),
+                                          child: Text(
+                                            '$count',
+                                            style: TextStyle(
+                                              fontSize: 10.0,
+                                              fontWeight: FontWeight.w800,
+                                              color: isActive ? Colors.white : const Color(0xFF475569),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8.0),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE0F2FE),
+                          borderRadius: BorderRadius.circular(10.0),
+                        ),
+                        child: Text(
+                          '${visibleRecords.length} ${visibleRecords.length == 1 ? "log" : "logs"}',
+                          style: const TextStyle(
+                            fontSize: 10.0,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0369A1),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: visibleRecords.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'No inspection logs match the active filters.',
+                            style: TextStyle(color: Color(0xFF475569), fontSize: 13.5),
+                          ),
+                        )
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            final availableWidth = constraints.maxWidth;
+                            if (isLotAcceptance && _lotAcceptanceTab == 1) {
+                              return _buildCompletedLotsCaliberGroupedView(visibleRecords);
+                            }
+                            if (availableWidth < 768.0) {
+                              return Scrollbar(
+                                controller: _horizontalScrollController,
+                                thumbVisibility: true,
+                                child: SingleChildScrollView(
+                                  controller: _horizontalScrollController,
+                                  scrollDirection: Axis.horizontal,
+                                  child: SizedBox(
+                                    width: 768.0,
+                                    child: _buildInspectionLogTable(visibleRecords),
+                                  ),
+                                ),
+                              );
+                            }
+                            return _buildInspectionLogTable(visibleRecords);
+                          },
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -4425,13 +4540,13 @@ class _HistoryTabState extends State<HistoryTab> {
   static const int _flexTime = 8;
   static const int _flexInspector = 9;
   static const int _flexTestName = 11;
-  static const int _flexCaliber = 8;
+  static const int _flexCaliber = 9;
   static const int _flexLot = 9;
   static const int _flexStatus = 9;
   static const int _flexSample = 6;
-  static const int _flexResults = 15;
+  static const int _flexResults = 19;
   static const int _flexRemarks = 8;
-  static const int _flexActions = 17;
+  static const int _flexActions = 12;
 
   Widget _buildLotGroupBanner(String caliber, String lotNo) {
     final lotRecords = widget.records.where((rec) {
@@ -5019,10 +5134,9 @@ class _HistoryTabState extends State<HistoryTab> {
       children: [
         // Pinned Header
         Container(
-          height: 42.0,
+          height: 38.0,
           decoration: const BoxDecoration(
-            color: Color(0xFFF1F6FB),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(13.0)),
+            color: Color(0xFFF1F5F9),
             border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1), width: 1.0)),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 14.0),
@@ -5089,7 +5203,9 @@ class _HistoryTabState extends State<HistoryTab> {
 
                 final String currDateKey = _getRecordNormalizedDate(r);
                 bool showDateDivider = false;
-                if (index > 0) {
+                if (index == 0) {
+                  showDateDivider = true;
+                } else {
                   final prev = displayRecords[index - 1];
                   final String prevDateKey = _getRecordNormalizedDate(prev);
                   if (currDateKey != prevDateKey) {
@@ -5098,34 +5214,75 @@ class _HistoryTabState extends State<HistoryTab> {
                 }
 
                 if (showDateDivider) {
+                  final dayRecs = displayRecords.where((rec) => _getRecordNormalizedDate(rec) == currDateKey).toList();
+                  final dayPassed = dayRecs.where((rec) => rec.status.toLowerCase().contains('approved')).length;
+                  final dayPassPct = dayRecs.isNotEmpty ? ((dayPassed / dayRecs.length) * 100).round() : 100;
+
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Container(
-                        margin: const EdgeInsets.symmetric(vertical: 2.0),
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
                           border: Border(
-                            top: BorderSide(color: Color(0xFF0284C7), width: 3.0),
+                            top: BorderSide(
+                              color: index == 0 ? Colors.transparent : const Color(0xFF0284C7),
+                              width: index == 0 ? 0.0 : 2.0,
+                            ),
+                            bottom: const BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
                           ),
                         ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 5.0),
-                          color: const Color(0xFFE2E8F0),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.calendar_today, size: 12.0, color: Color(0xFF0284C7)),
-                              const SizedBox(width: 6.0),
-                              Text(
-                                'Day Separator — Tests of ${_formatDisplayDate(currDateKey)}',
+                        padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 5.5),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.calendar_today_rounded, size: 12.5, color: Color(0xFF0284C7)),
+                            const SizedBox(width: 6.0),
+                            Text(
+                              _formatDisplayDate(currDateKey),
+                              style: const TextStyle(
+                                fontSize: 11.0,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                            const SizedBox(width: 8.0),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE0F2FE),
+                                borderRadius: BorderRadius.circular(10.0),
+                              ),
+                              child: Text(
+                                '${dayRecs.length} ${dayRecs.length == 1 ? "test" : "tests"}',
                                 style: const TextStyle(
-                                  fontSize: 11.0,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF0F172A),
-                                  letterSpacing: 0.3,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0369A1),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 6.0),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: dayPassPct >= 90
+                                    ? const Color(0xFFECFDF5)
+                                    : (dayPassPct >= 75 ? const Color(0xFFFFFBEB) : const Color(0xFFFEF2F2)),
+                                borderRadius: BorderRadius.circular(10.0),
+                              ),
+                              child: Text(
+                                '$dayPassPct% pass',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: dayPassPct >= 90
+                                      ? const Color(0xFF059669)
+                                      : (dayPassPct >= 75 ? const Color(0xFFD97706) : const Color(0xFFDC2626)),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       rowWidget,
@@ -5150,10 +5307,10 @@ class _HistoryTabState extends State<HistoryTab> {
           label,
           textAlign: align,
           style: const TextStyle(
-            color: Color(0xFF0284C7),
+            color: Color(0xFF475569),
             fontSize: 10.0,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.3,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.4,
           ),
         ),
       ),
@@ -5186,18 +5343,22 @@ class _HistoryTabState extends State<HistoryTab> {
 
   Widget _buildTableRow(BallisticRecord r, int index) {
     final st = r.status.toLowerCase();
-    Color? rowBg;
+    final Color statusStripeColor;
     if (st.contains('condition')) {
-      rowBg = const Color(0xFF0284C7).withOpacity(0.06);
+      statusStripeColor = const Color(0xFF0284C7);
     } else if (st.contains('approved')) {
-      rowBg = const Color(0xFF10B981).withOpacity(0.05);
+      statusStripeColor = const Color(0xFF10B981);
     } else if (st.contains('reject') || st.contains('fail')) {
-      rowBg = const Color(0xFFEF4444).withOpacity(0.08);
+      statusStripeColor = const Color(0xFFEF4444);
     } else if (st.contains('retest') || st.contains('pending')) {
-      rowBg = const Color(0xFFF59E0B).withOpacity(0.08);
-    } else if (index.isEven) {
-      rowBg = const Color(0xFFFAFCFF);
+      statusStripeColor = const Color(0xFFF59E0B);
+    } else {
+      statusStripeColor = const Color(0xFFCBD5E1);
     }
+    final Color rowBg = (st.contains('reject') || st.contains('fail'))
+        ? const Color(0xFFFEF2F2).withValues(alpha: 0.55)
+        : (index.isEven ? Colors.white : const Color(0xFFFAFCFF));
+    final Color testAccent = TestTypeVisuals.colorFor(r.testName);
 
     final performedDt = _parseRecordUserTime(r);
     String datePart = '';
@@ -5258,12 +5419,15 @@ class _HistoryTabState extends State<HistoryTab> {
     }
 
     return Container(
-      constraints: const BoxConstraints(minHeight: 52.0),
+      constraints: const BoxConstraints(minHeight: 50.0),
       decoration: BoxDecoration(
         color: rowBg,
-        border: const Border(bottom: BorderSide(color: Color(0xFFEDF2F7), width: 1.0)),
+        border: Border(
+          left: BorderSide(color: statusStripeColor, width: 3.5),
+          bottom: const BorderSide(color: Color(0xFFE2E8F0), width: 0.8),
+        ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 7.0),
+      padding: const EdgeInsets.fromLTRB(10.5, 6.5, 14.0, 6.5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -5336,17 +5500,33 @@ class _HistoryTabState extends State<HistoryTab> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 3.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 3.0),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEDF4FC),
-                    borderRadius: BorderRadius.circular(4.0),
-                    border: Border.all(color: const Color(0xFFB8CEE5)),
+                    color: testAccent.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(6.0),
+                    border: Border.all(color: testAccent.withValues(alpha: 0.30)),
                   ),
-                  child: Text(
-                    r.testName,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Color(0xFF0284C7), fontSize: 10.0, fontWeight: FontWeight.bold),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6.0,
+                        height: 6.0,
+                        decoration: BoxDecoration(
+                          color: testAccent,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5.0),
+                      Flexible(
+                        child: Text(
+                          r.testName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: testAccent, fontSize: 10.0, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -5461,11 +5641,11 @@ class _HistoryTabState extends State<HistoryTab> {
               child: remarksWidget,
             ),
           ),
-          // 10. ACTIONS
+          // 10. ACTIONS (Clean 1-click View & PDF + Compact Overflow Menu)
           Expanded(
             flex: _flexActions,
             child: Padding(
-              padding: const EdgeInsets.only(left: 2.0, right: 4.0),
+              padding: const EdgeInsets.only(left: 2.0, right: 2.0),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 mainAxisSize: MainAxisSize.max,
@@ -5473,49 +5653,121 @@ class _HistoryTabState extends State<HistoryTab> {
                   if (r.status.toLowerCase().contains('retest') || r.status.toLowerCase().contains('reject'))
                     _buildActionIcon(
                       icon: Icons.replay_circle_filled_rounded,
-                      color: const Color(0xFFF59E0B),
+                      color: const Color(0xFFD97706),
                       tooltip: 'Perform Retest Inspection',
                       onPressed: () => _showRetestDialog(r),
                     ),
-                  _buildActionIcon(
-                    icon: Icons.auto_awesome,
-                    color: const Color(0xFF0284C7),
-                    tooltip: 'AI Analysis & Recommendations',
-                    onPressed: () => _showAiAnalysisDialog(r),
-                  ),
-                  _buildActionIcon(
-                    icon: Icons.open_in_browser_rounded,
-                    color: const Color(0xFF0284C7),
-                    tooltip: 'Open',
-                    onPressed: () => _openRecordReportNoSave(r),
-                  ),
-                  if (r.attachmentBase64.isNotEmpty)
-                    _buildActionIcon(
-                      icon: Icons.attach_file,
-                      color: const Color(0xFF0284C7),
-                      tooltip: 'View Attachment (${r.attachmentName})',
-                      onPressed: () => _showAttachmentDialog(r),
+                  Tooltip(
+                    message: 'Open Report',
+                    child: InkWell(
+                      onTap: () => _openRecordReportNoSave(r),
+                      borderRadius: BorderRadius.circular(6.0),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 3.5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE0F2FE),
+                          borderRadius: BorderRadius.circular(6.0),
+                          border: Border.all(color: const Color(0xFFBAE6FD)),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.visibility_outlined, size: 13.0, color: Color(0xFF0369A1)),
+                            SizedBox(width: 3.0),
+                            Text(
+                              'View',
+                              style: TextStyle(fontSize: 10.0, fontWeight: FontWeight.w800, color: Color(0xFF0369A1)),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
+                  ),
+                  const SizedBox(width: 3.0),
                   _buildActionIcon(
-                    icon: Icons.picture_as_pdf,
+                    icon: Icons.picture_as_pdf_outlined,
                     color: const Color(0xFF0284C7),
-                    tooltip: 'Generate Individual Report',
+                    tooltip: 'Generate Individual Report (PDF / Word)',
                     onPressed: () => _showReportGenerationDialog([r], singleRecord: r),
                   ),
-                  if (widget.isAdmin || widget.canEditRecords)
-                    _buildActionIcon(
-                      icon: Icons.edit_outlined,
-                      color: const Color(0xFF0284C7),
-                      tooltip: 'Edit Entry',
-                      onPressed: () => _showEditRecordDialog(r),
-                    ),
-                  if (widget.isAdmin || widget.canDeleteRecords)
-                    _buildActionIcon(
-                      icon: Icons.delete_outline,
-                      color: const Color(0xFFEF4444),
-                      tooltip: 'Delete Entry',
-                      onPressed: () => _confirmDelete(r),
-                    ),
+                  PopupMenuButton<String>(
+                    tooltip: 'More actions',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 165),
+                    icon: const Icon(Icons.more_vert_rounded, size: 17.0, color: Color(0xFF475569)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.0)),
+                    onSelected: (action) {
+                      switch (action) {
+                        case 'ai':
+                          _showAiAnalysisDialog(r);
+                          break;
+                        case 'attachment':
+                          _showAttachmentDialog(r);
+                          break;
+                        case 'edit':
+                          _showEditRecordDialog(r);
+                          break;
+                        case 'delete':
+                          _confirmDelete(r);
+                          break;
+                      }
+                    },
+                    itemBuilder: (ctx) => [
+                      const PopupMenuItem<String>(
+                        value: 'ai',
+                        height: 36,
+                        child: Row(
+                          children: [
+                            Icon(Icons.auto_awesome, size: 15.0, color: Color(0xFF0284C7)),
+                            SizedBox(width: 8.0),
+                            Text('AI Analysis', style: TextStyle(fontSize: 12.0, fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      ),
+                      if (r.attachmentBase64.isNotEmpty)
+                        PopupMenuItem<String>(
+                          value: 'attachment',
+                          height: 36,
+                          child: Row(
+                            children: [
+                              const Icon(Icons.attach_file, size: 15.0, color: Color(0xFF0284C7)),
+                              const SizedBox(width: 8.0),
+                              Flexible(
+                                child: Text(
+                                  'Attachment (${r.attachmentName})',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12.0, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (widget.isAdmin || widget.canEditRecords)
+                        const PopupMenuItem<String>(
+                          value: 'edit',
+                          height: 36,
+                          child: Row(
+                            children: [
+                              Icon(Icons.edit_outlined, size: 15.0, color: Color(0xFF0284C7)),
+                              SizedBox(width: 8.0),
+                              Text('Edit Entry', style: TextStyle(fontSize: 12.0, fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ),
+                      if (widget.isAdmin || widget.canDeleteRecords)
+                        const PopupMenuItem<String>(
+                          value: 'delete',
+                          height: 36,
+                          child: Row(
+                            children: [
+                              Icon(Icons.delete_outline, size: 15.0, color: Color(0xFFDC2626)),
+                              SizedBox(width: 8.0),
+                              Text('Delete Entry', style: TextStyle(fontSize: 12.0, fontWeight: FontWeight.w600, color: Color(0xFFDC2626))),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),

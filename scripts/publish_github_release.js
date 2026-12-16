@@ -19,20 +19,18 @@ function getGitHubToken() {
 const GITHUB_TOKEN = getGitHubToken();
 const OWNER = 'ahmedalbahlouli92-crypto';
 const REPO = 'FIREBASE_SERVICE_ACCOUNT_OMPC_BALLISTIC_AERODATA';
-const TAG_NAME = 'v2.0.16';
-const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.16 (Automatic Test Date Registration, Full-Page A4 Lot Certificate & Hero Master SPC Matrix)';
-const BODY = `## OMPC Ballistic AeroData v2.0.16
+const TAG_NAME = 'v2.0.17';
+const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.17 (Certificate Typography, Period Caliber Drill-Down & Modern Inspection Log Table)';
+const BODY = `## OMPC Ballistic AeroData v2.0.17
 
-### Key Improvements & Fixes:
-1. **Automatic Previous-Day Test Date Registration**:
-   - Added unified BallisticDateParser supporting ISO, European dot (14.12.2026, 14. 12. 2026), slash (dd/MM/yyyy), dash, and month-name (Dec 14, 2026, 14 Dec 2026, 14-Dec-26) lab report formats.
-   - Normalized extracted/picked dates automatically and anchored both testTime and timestamp to the actual test day on submit and edit so previous-day reports never register under Today.
-2. **Full Single-Page A4 Final Lot Acceptance Certificate**:
-   - Fixed fitToSingleA4Page() placement inside the Final Lot Acceptance Certificate and Complete Lot Dossier HTML.
-   - Expanded the Acceptance Test Results table vertically so the certificate fills the entire single A4 page evenly with zero awkward whitespace and auto-scales cleanly for dense 8-test lots across Browser Print/PDF and Word (.doc).
-3. **Hero Master SPC Matrix + Mini Sparkline Switchers**:
-   - Redesigned SPC Matrix into an Executive Light Hero Master view with clickable right-rail sparkline test switchers (plus Hero | Grid mode toggle).
-   - Separated Std Deviation into its own aligned bottom bar sub-chart so Pressure/Velocity/Force curves zoom cleanly inside the shaded +/-3 sigma Safe Control Zone, with In Control / Watch Drift / Out of Control health badges and interactive hover tooltips.
+### Key Improvements & Features:
+1. **Final Lot Acceptance Certificate Typography Upgrade**:
+   - Increased font sizes across titles, details strip, table headers, results/requirements, status badges, sentencing banner, and signatures for crisp readability in both PDF/Print and Word (.doc), while maintaining guaranteed 1-page A4 full-height layout.
+2. **Dashboard Period Drill-Down (Tests by Caliber)**:
+   - Clicking Today, This Week, This Month, or This Year now opens an interactive Tests-by-Caliber breakdown panel showing exact caliber counts for every test performed (e.g. Waterproof 20 -> 5.56x45 SS109 x8, 7.62x51 M80 x7, 9x19mm Para x5) with 1-click filtering.
+3. **Modernized Inspection Log Data Table**:
+   - Added 1-click Quick Caliber Family tabs (All Calibers, 5.56, 5.45, 7.62, 9mm) with live record counts directly above the log table.
+   - Upgraded rows with left semantic status stripes, color-coded test-type pills, wider Results column, upgraded day separators with test counts & pass rate pills, and a cleaner View + PDF + Overflow Actions menu.
 `;
 
 function request(options, postData) {
@@ -142,7 +140,7 @@ async function main() {
     { name: 'OMPC_Ballistic_AeroData.exe', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.exe' },
     { name: 'OMPC_Ballistic_AeroData_Portable.zip', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_Portable.zip' },
     { name: 'Force_Unlock_All.bat', path: 'C:\\Users\\user\\Desktop\\Force_Unlock_All.bat' },
-    { name: 'OMPC_Ballistic_AeroData_v2.0.16.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.16.apk' },
+    { name: 'OMPC_Ballistic_AeroData_v2.0.17.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.17.apk' },
     { name: 'OMPC_Ballistic_AeroData.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.apk' },
     { name: 'supabase_tables_setup.sql', path: path.join(__dirname, '..', 'supabase_tables_setup.sql') }
   ];

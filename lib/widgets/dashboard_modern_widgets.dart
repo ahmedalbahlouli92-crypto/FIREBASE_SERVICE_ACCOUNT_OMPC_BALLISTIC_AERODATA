@@ -46,6 +46,9 @@ class CadencePeriodData {
   final Color accentColor;
   final IconData icon;
   final Map<String, int> testTypeBreakdown;
+  /// Maps `testName` -> `{ caliberSpec: count }` so clicking any period card
+  /// reveals which calibers each test type was performed on.
+  final Map<String, Map<String, int>> testCaliberBreakdown;
 
   const CadencePeriodData({
     required this.timeFilterKey,
@@ -57,19 +60,24 @@ class CadencePeriodData {
     required this.accentColor,
     required this.icon,
     this.testTypeBreakdown = const {},
+    this.testCaliberBreakdown = const {},
   });
 
   double get passRate => testsCount > 0 ? (passedCount / testsCount) * 100.0 : 0.0;
 }
 
 /// Ultra-compact interactive 4-Period Test Activity Cadence Strip (Day / Week / Month / Year).
-/// Designed to stay slim (~74px tall) so Graphs and SPC Matrix dominate the viewport.
+/// Designed to stay slim (~74px tall) so Graphs and SPC Matrix dominate the viewport,
+/// and expands a compact Test -> Caliber breakdown drawer when a specific period is selected.
 class TestActivityCadenceSection extends StatelessWidget {
   final List<CadencePeriodData> periods;
   final String activeTimeFilter;
+  final String activeTestFilter;
+  final String activeCaliberFilter;
   final int totalOverallTests;
   final ValueChanged<String> onSelectTimeFilter;
   final void Function(String timeFilter, String testName)? onSelectPeriodTestType;
+  final void Function(String timeFilter, String testName, String caliber)? onSelectPeriodTestCaliber;
 
   static final NumberFormat _intFmt = NumberFormat('#,###');
 
@@ -77,29 +85,309 @@ class TestActivityCadenceSection extends StatelessWidget {
     super.key,
     required this.periods,
     required this.activeTimeFilter,
+    this.activeTestFilter = 'All',
+    this.activeCaliberFilter = 'All',
     required this.totalOverallTests,
     required this.onSelectTimeFilter,
     this.onSelectPeriodTestType,
+    this.onSelectPeriodTestCaliber,
   });
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final double width = constraints.maxWidth;
-        final int cols = width >= 920 ? 4 : (width >= 520 ? 2 : 1);
-        const double spacing = 10.0;
-        final double cardWidth = (width - spacing * (cols - 1)) / cols;
+    CadencePeriodData? selectedPeriod;
+    for (final p in periods) {
+      if (p.timeFilterKey == activeTimeFilter) {
+        selectedPeriod = p;
+        break;
+      }
+    }
 
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: periods.map((p) {
-            final bool isSelected = activeTimeFilter == p.timeFilterKey;
-            return _buildCompactCadenceCard(p, isSelected, cardWidth);
-          }).toList(),
-        );
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final double width = constraints.maxWidth;
+            final int cols = width >= 920 ? 4 : (width >= 520 ? 2 : 1);
+            const double spacing = 10.0;
+            final double cardWidth = (width - spacing * (cols - 1)) / cols;
+
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: periods.map((p) {
+                final bool isSelected = activeTimeFilter == p.timeFilterKey;
+                return _buildCompactCadenceCard(p, isSelected, cardWidth);
+              }).toList(),
+            );
+          },
+        ),
+        if (selectedPeriod != null) ...[
+          const SizedBox(height: 8.0),
+          _buildSelectedPeriodCaliberDrawer(selectedPeriod),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSelectedPeriodCaliberDrawer(CadencePeriodData p) {
+    final sortedTests = p.testCaliberBreakdown.entries.toList()
+      ..sort((a, b) {
+        final sumA = a.value.values.fold<int>(0, (s, v) => s + v);
+        final sumB = b.value.values.fold<int>(0, (s, v) => s + v);
+        final cmp = sumB.compareTo(sumA);
+        return cmp != 0 ? cmp : a.key.compareTo(b.key);
+      });
+
+    final Set<String> allPeriodCalibers = {};
+    int totalPeriodTests = 0;
+    for (final e in sortedTests) {
+      allPeriodCalibers.addAll(e.value.keys);
+      totalPeriodTests += e.value.values.fold<int>(0, (s, v) => s + v);
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12.0, 9.0, 12.0, 10.0),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(11.0),
+        border: Border.all(color: p.accentColor.withValues(alpha: 0.45), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: p.accentColor.withValues(alpha: 0.08),
+            blurRadius: 8.0,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header strip
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(4.5),
+                decoration: BoxDecoration(
+                  color: p.accentColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6.0),
+                ),
+                child: Icon(p.icon, size: 13.5, color: p.accentColor),
+              ),
+              const SizedBox(width: 7.0),
+              Text(
+                '${p.label} (${p.sublabel}) — Tests by Caliber',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(width: 8.0),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 2.0),
+                decoration: BoxDecoration(
+                  color: p.accentColor.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(12.0),
+                ),
+                child: Text(
+                  '${_intFmt.format(totalPeriodTests)} ${totalPeriodTests == 1 ? "test" : "tests"} • ${allPeriodCalibers.length} ${allPeriodCalibers.length == 1 ? "caliber" : "calibers"}',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.accentColor,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              InkWell(
+                onTap: () => onSelectTimeFilter('Overall'),
+                borderRadius: BorderRadius.circular(6.0),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3.0),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(6.0),
+                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.close_rounded, size: 12.0, color: Color(0xFF475569)),
+                      SizedBox(width: 3.0),
+                      Text(
+                        'Show Overall',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8.0),
+          if (sortedTests.isEmpty)
+            Text(
+              'No tests recorded for ${p.label.toLowerCase()} (${p.sublabel}).',
+              style: const TextStyle(
+                fontSize: 11.0,
+                color: Color(0xFF94A3B8),
+                fontStyle: FontStyle.italic,
+              ),
+            )
+          else
+            Wrap(
+              spacing: 8.0,
+              runSpacing: 7.0,
+              children: sortedTests.map((entry) {
+                final testName = entry.key;
+                final calMap = entry.value;
+                final testTotal = calMap.values.fold<int>(0, (s, v) => s + v);
+                final tColor = TestTypeVisuals.colorFor(testName);
+                final shortTest = TestTypeVisuals.shortName(testName);
+                final bool isTestActive = activeTestFilter != 'All' &&
+                    (activeTestFilter.toLowerCase() == testName.toLowerCase() ||
+                        activeTestFilter.toLowerCase().contains(testName.toLowerCase()) ||
+                        testName.toLowerCase().contains(activeTestFilter.toLowerCase()));
+
+                final sortedCals = calMap.entries.toList()
+                  ..sort((a, b) {
+                    final cmp = b.value.compareTo(a.value);
+                    return cmp != 0 ? cmp : a.key.compareTo(b.key);
+                  });
+
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 6.0),
+                  decoration: BoxDecoration(
+                    color: isTestActive ? tColor.withValues(alpha: 0.06) : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(8.0),
+                    border: Border.all(
+                      color: isTestActive ? tColor : const Color(0xFFE2E8F0),
+                      width: isTestActive ? 1.3 : 1.0,
+                    ),
+                  ),
+                  child: Wrap(
+                    spacing: 5.0,
+                    runSpacing: 4.0,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      // Test Name + Total Count Pill
+                      InkWell(
+                        onTap: onSelectPeriodTestType != null
+                            ? () => onSelectPeriodTestType!(p.timeFilterKey, testName)
+                            : null,
+                        borderRadius: BorderRadius.circular(5.0),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 3.0,
+                              height: 13.0,
+                              decoration: BoxDecoration(
+                                color: tColor,
+                                borderRadius: BorderRadius.circular(2.0),
+                              ),
+                            ),
+                            const SizedBox(width: 5.0),
+                            Text(
+                              shortTest,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: tColor,
+                              ),
+                            ),
+                            const SizedBox(width: 4.0),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5.0, vertical: 1.0),
+                              decoration: BoxDecoration(
+                                color: tColor.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(10.0),
+                              ),
+                              child: Text(
+                                '$testTotal',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: tColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, size: 13.0, color: Color(0xFF94A3B8)),
+                      // Per-Caliber Breakdown Pills
+                      ...sortedCals.map((calEntry) {
+                        final calName = calEntry.key;
+                        final calCount = calEntry.value;
+                        final bool isCalSelected = isTestActive &&
+                            activeCaliberFilter != 'All' &&
+                            activeCaliberFilter.toLowerCase() == calName.toLowerCase();
+                        return Tooltip(
+                          message: '$testName on $calName: $calCount ${calCount == 1 ? "test" : "tests"} (click to filter)',
+                          child: InkWell(
+                            onTap: onSelectPeriodTestCaliber != null
+                                ? () => onSelectPeriodTestCaliber!(p.timeFilterKey, testName, calName)
+                                : null,
+                            borderRadius: BorderRadius.circular(6.0),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2.5),
+                              decoration: BoxDecoration(
+                                color: isCalSelected ? tColor : Colors.white,
+                                borderRadius: BorderRadius.circular(6.0),
+                                border: Border.all(
+                                  color: isCalSelected ? tColor : const Color(0xFFCBD5E1),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    calName,
+                                    style: TextStyle(
+                                      fontSize: 10.0,
+                                      fontWeight: FontWeight.w700,
+                                      color: isCalSelected ? Colors.white : const Color(0xFF1E293B),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4.0),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 0.5),
+                                    decoration: BoxDecoration(
+                                      color: isCalSelected
+                                          ? Colors.white.withValues(alpha: 0.22)
+                                          : tColor.withValues(alpha: 0.10),
+                                      borderRadius: BorderRadius.circular(8.0),
+                                    ),
+                                    child: Text(
+                                      '×$calCount',
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: isCalSelected ? Colors.white : tColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+        ],
+      ),
     );
   }
 
