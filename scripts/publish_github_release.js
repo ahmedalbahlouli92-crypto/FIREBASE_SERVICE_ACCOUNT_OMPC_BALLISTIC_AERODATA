@@ -12,25 +12,27 @@ function getGitHubToken() {
       const parts = match[1].split(':');
       return parts[parts.length - 1];
     }
-  } catch (e) {}
+  } catch (e) { }
   return '';
 }
 
 const GITHUB_TOKEN = getGitHubToken();
 const OWNER = 'ahmedalbahlouli92-crypto';
 const REPO = 'FIREBASE_SERVICE_ACCOUNT_OMPC_BALLISTIC_AERODATA';
-const TAG_NAME = 'v2.0.17';
-const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.17 (Certificate Typography, Period Caliber Drill-Down & Modern Inspection Log Table)';
-const BODY = `## OMPC Ballistic AeroData v2.0.17
+const TAG_NAME = 'v2.0.18';
+const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.18 (Component Bullet Test Fix, Date-Based Component Year Filter, SPC Accuracy SD X/Y Default & Rejected Tests Inspector)';
+const BODY = `## OMPC Ballistic AeroData v2.0.18
 
-### Key Improvements & Features:
-1. **Final Lot Acceptance Certificate Typography Upgrade**:
-   - Increased font sizes across titles, details strip, table headers, results/requirements, status badges, sentencing banner, and signatures for crisp readability in both PDF/Print and Word (.doc), while maintaining guaranteed 1-page A4 full-height layout.
-2. **Dashboard Period Drill-Down (Tests by Caliber)**:
-   - Clicking Today, This Week, This Month, or This Year now opens an interactive Tests-by-Caliber breakdown panel showing exact caliber counts for every test performed (e.g. Waterproof 20 -> 5.56x45 SS109 x8, 7.62x51 M80 x7, 9x19mm Para x5) with 1-click filtering.
-3. **Modernized Inspection Log Data Table**:
-   - Added 1-click Quick Caliber Family tabs (All Calibers, 5.56, 5.45, 7.62, 9mm) with live record counts directly above the log table.
-   - Upgraded rows with left semantic status stripes, color-coded test-type pills, wider Results column, upgraded day separators with test counts & pass rate pills, and a cleaner View + PDF + Overflow Actions menu.
+### Key Fixes & Enhancements:
+1. **Component Test — Bullet Test Restored**:
+   - Restored Bullet components across Log Entry, Inspection Logs, Edit Dialog, Report Preview, Dashboard filters, and Supabase table routing.
+   - Prevented caliber switches from resetting Bullet components back to Primer Sensitivity Test and fixed lot label to "Lot of Shipment".
+2. **Component Test — Year Filter Based Strictly on Date & Time**:
+   - Component Test Inspection Logs now extract record years strictly from Date & Time instead of supplier lot numbers, keeping all 2026 bullet/primer/propellant records visible.
+3. **SPC Matrix — Accuracy Defaults to SD X & SD Y**:
+   - Accuracy Test and Bullet components now default to plotting SD X (mm) and SD Y (mm) instead of Velocity, with Mean Velocity still selectable as an optional chip.
+4. **Interactive Rejected / Retest Tests Inspector**:
+   - Clicking the REJECTED / RETEST KPI card on the Dashboard opens a searchable, filterable modal detailing all flagged tests (Date, Test Name, Caliber, Lot/Hopper, Inspector, Qty/Defects, Results summary, Remarks, and 1-click Report preview).
 `;
 
 function request(options, postData) {
@@ -140,7 +142,7 @@ async function main() {
     { name: 'OMPC_Ballistic_AeroData.exe', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.exe' },
     { name: 'OMPC_Ballistic_AeroData_Portable.zip', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_Portable.zip' },
     { name: 'Force_Unlock_All.bat', path: 'C:\\Users\\user\\Desktop\\Force_Unlock_All.bat' },
-    { name: 'OMPC_Ballistic_AeroData_v2.0.17.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.17.apk' },
+    { name: 'OMPC_Ballistic_AeroData_v2.0.18.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.18.apk' },
     { name: 'OMPC_Ballistic_AeroData.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.apk' },
     { name: 'supabase_tables_setup.sql', path: path.join(__dirname, '..', 'supabase_tables_setup.sql') }
   ];

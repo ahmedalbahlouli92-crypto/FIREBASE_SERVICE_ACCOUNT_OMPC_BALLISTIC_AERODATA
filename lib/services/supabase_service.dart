@@ -153,6 +153,7 @@ class SupabaseService {
       case 'Extraction Force Test':
         return '${prefix}_extraction_force_test';
       case 'Accuracy Test':
+      case 'Bullet components':
         return '${prefix}_accuracy_test';
       case 'EPVAT test':
         return '${prefix}_epvat_test';

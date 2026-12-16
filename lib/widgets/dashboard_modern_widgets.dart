@@ -752,6 +752,7 @@ class ModernDashboardKpiGrid extends StatelessWidget {
   final int retestCount;
   final String topCaliber;
   final String periodLabel;
+  final VoidCallback? onTapRejectedCard;
 
   static final NumberFormat _intFmt = NumberFormat('#,###');
 
@@ -767,6 +768,7 @@ class ModernDashboardKpiGrid extends StatelessWidget {
     required this.retestCount,
     required this.topCaliber,
     required this.periodLabel,
+    this.onTapRejectedCard,
   });
 
   @override
@@ -837,6 +839,10 @@ class ModernDashboardKpiGrid extends StatelessWidget {
                   ? const Color(0xFFEF4444)
                   : (retestCount > 0 ? const Color(0xFFF59E0B) : const Color(0xFF64748B)),
               icon: Icons.report_problem_outlined,
+              onTap: onTapRejectedCard,
+              tooltip: (rejectCount + retestCount) > 0
+                  ? 'Click to view details of rejected & retest inspections'
+                  : 'Click to view flagged tests',
             ),
           ],
         );
@@ -852,14 +858,19 @@ class ModernDashboardKpiGrid extends StatelessWidget {
     required String pillText,
     required Color accent,
     required IconData icon,
+    VoidCallback? onTap,
+    String? tooltip,
   }) {
-    return Container(
+    final bool isInteractive = onTap != null;
+    Widget card = Container(
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 9.0),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(11.0),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(
+          color: isInteractive ? accent.withValues(alpha: 0.35) : const Color(0xFFE2E8F0),
+        ),
         boxShadow: const [
           BoxShadow(
             color: Color(0x060F172A),
@@ -887,6 +898,19 @@ class ModernDashboardKpiGrid extends StatelessWidget {
                   ),
                 ),
               ),
+              if (isInteractive) ...[
+                Text(
+                  'Details',
+                  style: TextStyle(
+                    fontSize: 9.0,
+                    fontWeight: FontWeight.w700,
+                    color: accent,
+                  ),
+                ),
+                const SizedBox(width: 2.0),
+                Icon(Icons.chevron_right_rounded, size: 13.0, color: accent),
+                const SizedBox(width: 3.0),
+              ],
               Icon(icon, size: 14.0, color: accent),
             ],
           ),
@@ -940,6 +964,17 @@ class ModernDashboardKpiGrid extends StatelessWidget {
         ],
       ),
     );
+    if (onTap == null) return card;
+    final clickable = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(11.0),
+        hoverColor: accent.withValues(alpha: 0.05),
+        child: card,
+      ),
+    );
+    return tooltip != null ? Tooltip(message: tooltip, child: clickable) : clickable;
   }
 }
 

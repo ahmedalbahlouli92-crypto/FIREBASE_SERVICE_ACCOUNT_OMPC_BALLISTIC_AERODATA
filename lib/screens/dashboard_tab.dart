@@ -246,7 +246,8 @@ class _DashboardTabState extends State<DashboardTab> {
         return rTest == sTest ||
             (rTest.contains('epvat') && sTest.contains('epvat')) ||
             (rTest.contains('waterproof') && sTest.contains('waterproof')) ||
-            (rTest.contains('accuracy') && sTest.contains('accuracy')) ||
+            (rTest.contains('accuracy') && (sTest.contains('accuracy') || sTest.contains('bullet'))) ||
+            (rTest.contains('bullet') && (sTest.contains('bullet') || sTest.contains('accuracy'))) ||
             (rTest.contains('stress') && sTest.contains('stress')) ||
             (rTest.contains('primer') && sTest.contains('primer')) ||
             (rTest.contains('propellant') && sTest.contains('propellant')) ||
@@ -305,7 +306,13 @@ class _DashboardTabState extends State<DashboardTab> {
     uniqueLots.sort();
 
     final uniqueCalibers = widget.currentModule == 'Component Test'
-        ? <String>['5.56', '7.62', '9mm']
+        ? {
+            '5.56',
+            '5.45',
+            '7.62',
+            '9mm',
+            ...baseRecords.map((r) => ReportGenerator.normalizeCaliberGroup(r.caliber)).where((c) => c.isNotEmpty),
+          }.toList()
         : {
             ...baseRecords.map((r) => ReportGenerator.normalizeCaliberGroup(r.caliber)).where((c) => c.isNotEmpty),
             ...allCaliberSpecifications.map((c) => ReportGenerator.normalizeCaliberGroup(c)),
@@ -1077,6 +1084,7 @@ class _DashboardTabState extends State<DashboardTab> {
                 retestCount: retestCount,
                 topCaliber: topCaliber,
                 periodLabel: _selectedTime,
+                onTapRejectedCard: () => _showRejectedTestsDialog(filtered),
               ),
               if (isLotAcceptance) ...[
                 const SizedBox(height: 10.0),
@@ -4364,5 +4372,436 @@ class _DashboardTabState extends State<DashboardTab> {
     }
 
     return buffer.toString();
+  }
+
+  /// Opens a detailed interactive dialog listing all Rejected & Retest inspections
+  /// in the currently filtered dashboard view, with search, status filter chips,
+  /// key results summary, remarks, and 1-click official report preview.
+  void _showRejectedTestsDialog(List<BallisticRecord> sourceRecords) {
+    final flagged = sourceRecords.where((r) {
+      final st = r.status.trim().toLowerCase();
+      return st == 'rejected' || st == 'retest' || st.contains('reject') || st.contains('fail') || st.contains('retest');
+    }).toList()
+      ..sort((a, b) {
+        final da = _resolveRecordDate(a);
+        final db = _resolveRecordDate(b);
+        if (da != null && db != null) {
+          final cmp = db.compareTo(da);
+          if (cmp != 0) return cmp;
+        }
+        final ta = a.testTime.trim().isNotEmpty ? a.testTime.trim() : a.timestamp.trim();
+        final tb = b.testTime.trim().isNotEmpty ? b.testTime.trim() : b.timestamp.trim();
+        return tb.compareTo(ta);
+      });
+
+    final int rejectedTotal = flagged.where((r) => r.status.toLowerCase().contains('reject') || r.status.toLowerCase().contains('fail')).length;
+    final int retestTotal = flagged.where((r) => r.status.toLowerCase().contains('retest')).length;
+
+    String statusFilter = 'All'; // 'All' | 'Rejected' | 'Retest'
+    String searchQuery = '';
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDlgState) {
+            final visible = flagged.where((r) {
+              final st = r.status.toLowerCase();
+              if (statusFilter == 'Rejected' && !(st.contains('reject') || st.contains('fail'))) return false;
+              if (statusFilter == 'Retest' && !st.contains('retest')) return false;
+              if (searchQuery.isNotEmpty) {
+                final q = searchQuery.toLowerCase();
+                final match = r.lotNo.toLowerCase().contains(q) ||
+                    r.hopperNo.toLowerCase().contains(q) ||
+                    r.caliber.toLowerCase().contains(q) ||
+                    r.testName.toLowerCase().contains(q) ||
+                    r.operators.toLowerCase().contains(q) ||
+                    r.notes.toLowerCase().contains(q);
+                if (!match) return false;
+              }
+              return true;
+            }).toList();
+
+            Widget buildFilterChip(String key, String label, int count, Color color) {
+              final active = statusFilter == key;
+              return InkWell(
+                onTap: () => setDlgState(() => statusFilter = key),
+                borderRadius: BorderRadius.circular(7.0),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 5.0),
+                  decoration: BoxDecoration(
+                    color: active ? color : Colors.white,
+                    borderRadius: BorderRadius.circular(7.0),
+                    border: Border.all(color: active ? color : const Color(0xFFCBD5E1)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 11.0,
+                          fontWeight: FontWeight.w700,
+                          color: active ? Colors.white : const Color(0xFF334155),
+                        ),
+                      ),
+                      const SizedBox(width: 5.0),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5.0, vertical: 0.5),
+                        decoration: BoxDecoration(
+                          color: active ? Colors.white.withValues(alpha: 0.22) : color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8.0),
+                        ),
+                        child: Text(
+                          '$count',
+                          style: TextStyle(
+                            fontSize: 10.0,
+                            fontWeight: FontWeight.w800,
+                            color: active ? Colors.white : color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            return Dialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.0)),
+              insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 960.0, maxHeight: 680.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Dialog Header
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(18.0, 14.0, 14.0, 12.0),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(14.0)),
+                        border: Border(bottom: BorderSide(color: Color(0xFFFECACA))),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(7.0),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEF4444).withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8.0),
+                            ),
+                            child: const Icon(Icons.report_problem_rounded, color: Color(0xFFDC2626), size: 19.0),
+                          ),
+                          const SizedBox(width: 10.0),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Rejected & Retest Inspection Details',
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                                Text(
+                                  '${widget.currentModule} • $rejectedTotal rejected, $retestTotal retest in current dashboard scope',
+                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            icon: const Icon(Icons.close_rounded, color: Color(0xFF475569)),
+                            tooltip: 'Close',
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Filter & Search Bar
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF8FAFC),
+                        border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+                      ),
+                      child: Wrap(
+                        spacing: 8.0,
+                        runSpacing: 8.0,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          buildFilterChip('All', 'All Flagged', flagged.length, const Color(0xFF0F172A)),
+                          buildFilterChip('Rejected', 'Rejected', rejectedTotal, const Color(0xFFDC2626)),
+                          buildFilterChip('Retest', 'Retest', retestTotal, const Color(0xFFD97706)),
+                          SizedBox(
+                            width: 240.0,
+                            height: 32.0,
+                            child: TextField(
+                              onChanged: (v) => setDlgState(() => searchQuery = v.trim()),
+                              style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
+                              decoration: InputDecoration(
+                                hintText: 'Search lot, caliber, test, inspector...',
+                                hintStyle: const TextStyle(fontSize: 11.0, color: Color(0xFF94A3B8)),
+                                prefixIcon: const Icon(Icons.search_rounded, size: 15.0, color: Color(0xFF64748B)),
+                                filled: true,
+                                fillColor: Colors.white,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 0),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(7.0),
+                                  borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(7.0),
+                                  borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Flagged Tests List
+                    Expanded(
+                      child: visible.isEmpty
+                          ? Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    flagged.isEmpty ? Icons.verified_rounded : Icons.search_off_rounded,
+                                    size: 40.0,
+                                    color: flagged.isEmpty ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
+                                  ),
+                                  const SizedBox(height: 8.0),
+                                  Text(
+                                    flagged.isEmpty
+                                        ? 'No rejected or retest inspections in the current filter scope.'
+                                        : 'No flagged tests match your search.',
+                                    style: const TextStyle(fontSize: 13.0, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : ListView.separated(
+                              padding: const EdgeInsets.all(14.0),
+                              itemCount: visible.length,
+                              separatorBuilder: (_, __) => const SizedBox(height: 8.0),
+                              itemBuilder: (context, idx) {
+                                final r = visible[idx];
+                                final bool isRejected = r.status.toLowerCase().contains('reject') || r.status.toLowerCase().contains('fail');
+                                final Color statusColor = isRejected ? const Color(0xFFDC2626) : const Color(0xFFD97706);
+                                final Color testColor = TestTypeVisuals.colorFor(r.testName);
+                                final String dateDisplay = r.testTime.trim().isNotEmpty ? r.testTime.trim() : r.timestamp.trim();
+                                final String lotDisplay = r.lotNo.trim().isNotEmpty
+                                    ? r.lotNo.trim()
+                                    : (r.hopperNo.trim().isNotEmpty ? r.hopperNo.trim() : '-');
+                                final String summary = ReportGenerator.getRecordResultsSummaryText(r).trim();
+                                final String cleanRemarks = ReportGenerator.cleanRemarks(r.notes);
+
+                                return Container(
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(10.0),
+                                    border: Border.all(color: statusColor.withValues(alpha: 0.28)),
+                                    boxShadow: const [
+                                      BoxShadow(color: Color(0x060F172A), blurRadius: 5, offset: Offset(0, 2)),
+                                    ],
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(9.5),
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        border: Border(left: BorderSide(color: statusColor, width: 4.0)),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          // Top Row: Test Pill, Caliber, Lot, Status Badge, Open Report Button
+                                          Row(
+                                            children: [
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3.0),
+                                                decoration: BoxDecoration(
+                                                  color: testColor.withValues(alpha: 0.11),
+                                                  borderRadius: BorderRadius.circular(6.0),
+                                                  border: Border.all(color: testColor.withValues(alpha: 0.3)),
+                                                ),
+                                                child: Text(
+                                                  r.testName,
+                                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: testColor),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 7.0),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 3.0),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFF1F5F9),
+                                                  borderRadius: BorderRadius.circular(6.0),
+                                                ),
+                                                child: Text(
+                                                  r.caliber,
+                                                  style: const TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF0F172A),
+                                                    fontFamily: 'JetBrainsMono',
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 7.0),
+                                              Text(
+                                                'Lot/Hopper: $lotDisplay',
+                                                style: const TextStyle(
+                                                  fontSize: 11.0,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: Color(0xFF334155),
+                                                ),
+                                              ),
+                                              const Spacer(),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+                                                decoration: BoxDecoration(
+                                                  color: statusColor.withValues(alpha: 0.12),
+                                                  borderRadius: BorderRadius.circular(12.0),
+                                                  border: Border.all(color: statusColor.withValues(alpha: 0.4)),
+                                                ),
+                                                child: Text(
+                                                  r.status.toUpperCase(),
+                                                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: statusColor),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8.0),
+                                              OutlinedButton.icon(
+                                                onPressed: () {
+                                                  final html = ReportGenerator.generateHtml(
+                                                    [r],
+                                                    r.testName,
+                                                    widget.currentModule,
+                                                  );
+                                                  final safeName = '${r.caliber}_${r.testName}_$lotDisplay'
+                                                      .replaceAll(RegExp(r'[\\/:*?"<>| ]'), '_');
+                                                  ReportHelper.instance.openReport(htmlContent: html, title: safeName);
+                                                },
+                                                icon: const Icon(Icons.open_in_new_rounded, size: 13.0),
+                                                label: const Text('Report', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
+                                                style: OutlinedButton.styleFrom(
+                                                  foregroundColor: const Color(0xFF0284C7),
+                                                  side: const BorderSide(color: Color(0xFFBAE6FD)),
+                                                  padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+                                                  minimumSize: const Size(0, 26.0),
+                                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 6.0),
+                                          // Metadata Row
+                                          Wrap(
+                                            spacing: 14.0,
+                                            runSpacing: 4.0,
+                                            children: [
+                                              Text(
+                                                'Date: $dateDisplay',
+                                                style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B), fontFamily: 'JetBrainsMono'),
+                                              ),
+                                              Text(
+                                                'Inspector: ${r.operators.isNotEmpty ? r.operators : "-"} (${r.shift.isNotEmpty ? r.shift : "-"})',
+                                                style: const TextStyle(fontSize: 10.5, color: Color(0xFF475569), fontWeight: FontWeight.w600),
+                                              ),
+                                              Text(
+                                                'Qty: ${r.produced} rds • Defects: ${r.defects}',
+                                                style: const TextStyle(fontSize: 10.5, color: Color(0xFF475569), fontWeight: FontWeight.w600),
+                                              ),
+                                            ],
+                                          ),
+                                          if (summary.isNotEmpty) ...[
+                                            const SizedBox(height: 6.0),
+                                            Container(
+                                              width: double.infinity,
+                                              padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 5.5),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFF8FAFC),
+                                                borderRadius: BorderRadius.circular(6.0),
+                                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                              ),
+                                              child: Text(
+                                                'Results: $summary',
+                                                style: const TextStyle(
+                                                  fontSize: 11.0,
+                                                  color: Color(0xFF0F172A),
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                          if (cleanRemarks.isNotEmpty) ...[
+                                            const SizedBox(height: 4.0),
+                                            Text(
+                                              'Remarks: $cleanRemarks',
+                                              style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B), fontStyle: FontStyle.italic),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+
+                    // Footer
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.vertical(bottom: Radius.circular(14.0)),
+                        border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                      ),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Showing ${visible.length} of ${flagged.length} flagged inspections',
+                            style: const TextStyle(fontSize: 11.0, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                          ),
+                          const Spacer(),
+                          TextButton.icon(
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              widget.onGoToLogs();
+                            },
+                            icon: const Icon(Icons.list_alt_rounded, size: 15.0),
+                            label: const Text('Open Inspection Logs', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                          ),
+                          const SizedBox(width: 8.0),
+                          ElevatedButton(
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0F172A),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 8.0),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7.0)),
+                            ),
+                            child: const Text('Close', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 }

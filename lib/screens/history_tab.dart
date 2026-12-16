@@ -94,6 +94,16 @@ class _HistoryTabState extends State<HistoryTab> {
   }
 
   String _getRecordYear(BallisticRecord r) {
+    // In Component Test, ALWAYS derive year strictly from Date & Time (never from supplier lot number)
+    if (widget.currentModule == 'Component Test') {
+      final dt = _parseRecordUserTime(r);
+      if (dt.year > 1970) return dt.year.toString();
+      final parsed = BallisticDateParser.resolveRecordDate(r);
+      if (parsed != null && parsed.year > 1970) return parsed.year.toString();
+      final ts = DateTime.tryParse(r.timestamp.trim());
+      if (ts != null && ts.year > 1970) return ts.year.toString();
+      return DateTime.now().year.toString();
+    }
     final lotCandidate = r.lotNo.trim().isNotEmpty ? r.lotNo.trim() : r.hopperNo.trim();
     if (lotCandidate.isNotEmpty) {
       // Check /YY or -YY at end or after OMPC (e.g. "010 OMPC/26" -> 2026)
@@ -493,7 +503,22 @@ class _HistoryTabState extends State<HistoryTab> {
         : <String>[];
 
     if (widget.currentModule == 'Component Test') {
-      return <String>['5.56', '7.62', '9mm'];
+      final compCals = <String>[
+        '5.56',
+        '5.45',
+        '7.62',
+        '9mm',
+        '5.56x45 .223 55 grains',
+        '5.56x45 .223 69 grains',
+        '5.56x45 .223 77 grains',
+        '7.62x51 .308',
+        '9x19mm 124 grains CMJ',
+      ];
+      for (final r in widget.records) {
+        final rc = r.caliber.trim();
+        if (rc.isNotEmpty && !compCals.contains(rc)) compCals.add(rc);
+      }
+      return compCals;
     }
 
     final merged = <String>[...defaultCalibers];
@@ -521,6 +546,7 @@ class _HistoryTabState extends State<HistoryTab> {
     'Firing Rate Cycle Test',
     'Primer Sensitivity Test',
     'Propellant Test',
+    'Bullet components',
   ];
 
   @override
@@ -1749,6 +1775,7 @@ class _HistoryTabState extends State<HistoryTab> {
       'Extraction Force Test',
       'Primer Sensitivity Test',
       'Propellant Test',
+      'Bullet components',
       'Firing Rate Cycle Test',
       'Terminal Effect Test',
     ];
@@ -2426,7 +2453,7 @@ class _HistoryTabState extends State<HistoryTab> {
                             Expanded(child: _buildDialogField(label: 'Head Fast', child: _buildDialogTextField(controller: headFastController, keyboardType: TextInputType.number))),
                           ],
                         ),
-                      ] else if (editTestName == 'Accuracy Test' || editTestName.toLowerCase().contains('accuracy')) ...[
+                      ] else if (editTestName == 'Accuracy Test' || editTestName == 'Bullet components' || editTestName.toLowerCase().contains('accuracy')) ...[
                         Row(
                           children: [
                             Expanded(child: _buildDialogField(label: 'Barrel S.N.', child: _buildDialogTextField(controller: barrelSNController))),
@@ -2839,7 +2866,7 @@ class _HistoryTabState extends State<HistoryTab> {
                 ElevatedButton.icon(
                   onPressed: () {
                     String? statsErr;
-                    if (editTestName == 'Accuracy Test' || editTestName.toLowerCase().contains('accuracy')) {
+                    if (editTestName == 'Accuracy Test' || editTestName == 'Bullet components' || editTestName.toLowerCase().contains('accuracy')) {
                       if (!editCaliber.contains('M193')) {
                         statsErr ??= ReportGenerator.validateStatsNotIdentical(
                           'X Dispersion',
@@ -3374,7 +3401,7 @@ class _HistoryTabState extends State<HistoryTab> {
           content = _buildParamValueSpan('Defects', '$totalDefects (${levels.join(", ")})', valueColor: const Color(0xFFEF4444));
         }
       }
-    } else if (r.testName == 'Accuracy Test') {
+    } else if (r.testName == 'Accuracy Test' || r.testName == 'Bullet components') {
       final calLower = r.caliber.toLowerCase();
       final isM193 = calLower.contains('m193');
       if (r.isRetest) {
@@ -3559,12 +3586,14 @@ class _HistoryTabState extends State<HistoryTab> {
 
   List<String> get testNames {
     if (widget.currentModule == 'Daily Test' || widget.currentModule == 'Daily Test Report') {
-      return _baseTestNames.where((t) => t != 'Primer Sensitivity Test' && t != 'Propellant Test').toList();
+      return _baseTestNames
+          .where((t) => t != 'Primer Sensitivity Test' && t != 'Propellant Test' && t != 'Bullet components')
+          .toList();
     }
     if (widget.currentModule == 'Component Test') {
-      return const ['Primer Sensitivity Test', 'Propellant Test'];
+      return const ['Primer Sensitivity Test', 'Propellant Test', 'Bullet components'];
     }
-    return _baseTestNames.where((t) => t != 'Propellant Test').toList();
+    return _baseTestNames.where((t) => t != 'Propellant Test' && t != 'Bullet components').toList();
   }
 
   void _openRecordReportNoSave(BallisticRecord r) {
@@ -3830,7 +3859,9 @@ class _HistoryTabState extends State<HistoryTab> {
       final matchesStatus = _statusFilter == 'All' || r.status.trim().toLowerCase() == _statusFilter.trim().toLowerCase();
       final matchesLot = !isLotAcceptance || _lotFilter == 'All' || r.lotNo.trim() == _lotFilter;
       final matchesHopper = isLotAcceptance || _hopperFilter == 'All' || r.hopperNo.trim() == _hopperFilter;
-      final matchesTestName = _testNameFilter == 'All' || r.testName == _testNameFilter;
+      final matchesTestName = _testNameFilter == 'All' ||
+          r.testName == _testNameFilter ||
+          (_testNameFilter == 'Bullet components' && r.testName == 'Accuracy Test');
 
       return matchesSearch && matchesCaliber && matchesStatus && matchesTestName && matchesLot && matchesHopper;
     }).toList();
@@ -7222,7 +7253,7 @@ class _HistoryTabState extends State<HistoryTab> {
         _buildMetricTile('Head Splits (Zone L/M)', 'Min: ${r.headSlow} | Maj: ${r.headFast}'),
         _buildMetricTile('Total Splits Found', '$total', valueColor: total > 0 ? const Color(0xFFEF4444) : const Color(0xFF10B981)),
       ];
-    } else if (tName == 'Accuracy Test') {
+    } else if (tName == 'Accuracy Test' || tName == 'Bullet components') {
       return [
         _buildMetricTile('Barrel S.N.', r.barrelSN.isNotEmpty ? r.barrelSN : '-'),
         _buildMetricTile('Velocity Distance', r.velocityDistance.isNotEmpty ? '${r.velocityDistance} m' : '-'),
@@ -7394,7 +7425,7 @@ class _HistoryTabState extends State<HistoryTab> {
         _buildMetricTile('Head Splits', 'Min: $hs | Maj: $hf'),
         _buildMetricTile('Retest Total Splits', '$total', valueColor: total > 0 ? const Color(0xFFEF4444) : const Color(0xFF10B981)),
       ];
-    } else if (tName == 'Accuracy Test') {
+    } else if (tName == 'Accuracy Test' || tName == 'Bullet components') {
       return [
         _buildMetricTile('Retest Mean Radius (MR)', m['accMeanRadius'] != null && m['accMeanRadius'].toString().isNotEmpty ? '${m['accMeanRadius']} mm' : '-'),
         _buildMetricTile('Retest Largest Dist (ES)', m['accLargestDistance'] != null && m['accLargestDistance'].toString().isNotEmpty ? '${m['accLargestDistance']} mm' : '-'),

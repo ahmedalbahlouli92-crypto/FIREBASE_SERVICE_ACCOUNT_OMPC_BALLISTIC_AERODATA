@@ -2525,11 +2525,16 @@ class _EntryTabState extends State<EntryTab> {
           '5.56x45 .223 55 grains',
           '5.56x45 .223 69 grains',
           '5.56x45 .223 77 grains',
+          '5.56x45 SS109',
+          '5.56x45 M193',
+          '5.45x39mm',
           '7.62x51 .308',
+          '7.62x51 M80',
           '9x19mm 124 grains CMJ',
+          '9x19mm Para',
         ];
       }
-      return <String>['5.56', '7.62', '9mm'];
+      return <String>['5.56', '5.45', '7.62', '9mm'];
     }
     final adminCalsRaw = widget.adminRules['calibers_list'];
     final List<String> adminCals = adminCalsRaw is List
@@ -2554,11 +2559,10 @@ class _EntryTabState extends State<EntryTab> {
   // Caliber-specific test matrix and sample sizing
   bool _isTestAllowedForCaliber(String test, String cal) {
     if (widget.currentModule == 'Component Test') {
-      if (test == 'Accuracy Test' || test == 'Bullet components') {
-        final c = cal.toLowerCase().replaceAll(',', '.');
-        return c.contains('.223') || c.contains('.308') || (c.contains('124') && c.contains('cmj'));
-      }
-      return test == 'Propellant Test' || test == 'Primer Sensitivity Test';
+      return test == 'Propellant Test' ||
+          test == 'Primer Sensitivity Test' ||
+          test == 'Bullet components' ||
+          test == 'Accuracy Test';
     }
     if (test == 'Propellant Test') return false;
     if ((widget.currentModule == 'Daily Test' || widget.currentModule == 'Daily Test Report') && test == 'Primer Sensitivity Test') {
@@ -2952,9 +2956,7 @@ class _EntryTabState extends State<EntryTab> {
       }
       if (widget.currentModule == 'Component Test') {
         if (newTest == 'Accuracy Test' || newTest == 'Bullet components') {
-          final c = _caliber.toLowerCase().replaceAll(',', '.');
-          final isAllowedBulletCal = c.contains('.223') || c.contains('.308') || (c.contains('124') && c.contains('cmj'));
-          if (!isAllowedBulletCal) {
+          if (!calibers.contains(_caliber)) {
             _caliber = '5.56x45 .223 55 grains';
             widget.onCaliberChanged(_caliber);
           }
@@ -6074,7 +6076,7 @@ class _EntryTabState extends State<EntryTab> {
                           : (widget.currentModule == 'Component Test'
                               ? (_testName == 'Primer Sensitivity Test'
                                   ? 'Primer Lot No.'
-                                  : (_testName == 'Accuracy Test' ? 'Lot of Shipment' : 'Propellant Lot No.'))
+                                  : (_isAccuracyOrBullet ? 'Lot of Shipment' : 'Propellant Lot No.'))
                               : 'Hopper No.'),
                       isRequired: true,
                       child: _buildLotNoField(focusNode: _lotFocusNode),

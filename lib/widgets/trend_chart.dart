@@ -55,6 +55,11 @@ class _TrendLineChartState extends State<TrendLineChart> {
     if (_testActiveParams.containsKey(testName) && _testActiveParams[testName]!.isNotEmpty) {
       return _testActiveParams[testName]!;
     }
+    final lower = testName.toLowerCase();
+    if (lower.contains('accuracy') || lower.contains('bullet')) {
+      // Default Accuracy / Bullet SPC view to SD X & SD Y instead of Velocity
+      return {'SD X (mm)', 'SD Y (mm)'};
+    }
     final pList = _getParamsForTestType(testName);
     return pList.isNotEmpty ? {pList.first} : {};
   }
@@ -175,11 +180,11 @@ class _TrendLineChartState extends State<TrendLineChart> {
       ];
     } else if (lower.contains('accuracy') || lower.contains('bullet')) {
       return [
-        'Mean Velocity (m/s)',
-        'Average SD (X & Y)',
-        'Mean Radius (mm)',
         'SD X (mm)',
         'SD Y (mm)',
+        'Average SD (X & Y)',
+        'Mean Radius (mm)',
+        'Mean Velocity (m/s)',
       ];
     } else if (lower.contains('epvat')) {
       return [
@@ -1364,7 +1369,20 @@ class _TrendLineChartState extends State<TrendLineChart> {
             ),
 
           // Row 3: Executive Telemetry Strip (Hero) or Compact Stats Line (Grid)
-          if (isHero && !isMulti && pts.isNotEmpty)
+          if (isHero && isMulti && multiSeries.any((s) => s.points.isNotEmpty))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8.0),
+              child: Wrap(
+                spacing: 8.0,
+                runSpacing: 6.0,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: multiSeries.where((s) => s.points.isNotEmpty).map((s) {
+                  final avg = s.points.map((p) => p.mean).reduce((a, b) => a + b) / s.points.length;
+                  return _buildStatPill(s.paramName.toUpperCase(), _fmtStat(avg), s.color);
+                }).toList(),
+              ),
+            )
+          else if (isHero && !isMulti && pts.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8.0),
               child: Wrap(
