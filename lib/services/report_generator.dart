@@ -67,6 +67,8 @@ class ReportGenerator {
     s = s.replaceAll(RegExp(r'\bRef\s*No[:\-]?\s*[A-Za-z0-9_-]+\b', caseSensitive: false), ' ').trim();
     s = s.replaceAll(RegExp(r'\bREF\s*\d+\b', caseSensitive: false), ' ').trim();
     s = s.replaceAll(RegExp(r'\[TECH:[^\]]*\]', caseSensitive: false), ' ').trim();
+    s = s.replaceAll(RegExp(r'\[BULLET\|[^\]]*\]', caseSensitive: false), ' ').trim();
+    s = s.replaceAll(RegExp(r'\[RETEST\|[^\]]*\]', caseSensitive: false), ' ').trim();
 
     if (s.contains('Temps:')) {
       final idx = s.indexOf('Temps:');
@@ -3268,10 +3270,10 @@ class ReportGenerator {
         el.style.zoom = '1';
         el.style.height = 'auto';
         el.style.minHeight = '0px';
-        var maxH = 1062;
+        var maxH = 1084;
         var h = el.scrollHeight;
         if (h > maxH) {
-          var scale = Math.max(0.68, maxH / h);
+          var scale = Math.max(0.75, maxH / h);
           el.style.zoom = scale.toFixed(3);
           el.style.height = Math.floor(maxH / scale) + 'px';
         } else {
@@ -3867,8 +3869,8 @@ class ReportGenerator {
     final int fL3Max = int.tryParse((fl3['max_allowed'] ?? (is9mm ? 4 : 6)).toString()) ?? (is9mm ? 4 : 6);
     final int fL4Max = int.tryParse((fl4['max_allowed'] ?? 18).toString()) ?? 18;
     final String ruleFuncReq = is9mm
-        ? kvLine('Defects Limit', 'L1:$fL1Max | L2:&le;$fL2Max | L3:&le;$fL3Max', valueColor: '#334155', boldValue: false)
-        : kvLine('Defects Limit', 'L1:$fL1Max | L2:&le;$fL2Max | L3:&le;$fL3Max | L4:&le;$fL4Max', valueColor: '#334155', boldValue: false);
+        ? kvLine('Limits', 'L1:$fL1Max | L2:&le;$fL2Max | L3:&le;$fL3Max', valueColor: '#334155', boldValue: false)
+        : kvLine('Limits', 'L1:$fL1Max | L2:&le;$fL2Max | L3:&le;$fL3Max | L4:&le;$fL4Max', valueColor: '#334155', boldValue: false);
 
     final int funcInitial = funcRec != null ? funcRec.produced : 0;
     final int funcRetest = (funcRec != null && (funcRec.isRetest || funcRec.retestProduced > 0)) ? (funcRec.retestProduced > 0 ? funcRec.retestProduced : funcRec.produced) : 0;
@@ -3934,7 +3936,9 @@ class ReportGenerator {
     final p2Thick = (termRules['plate2_thickness'] ?? '0.5 mm').toString().trim();
     final p1Label = p1Thick.isNotEmpty ? '$p1Mat $p1Thick' : p1Mat;
     final p2Label = p2Thick.isNotEmpty ? '$p2Mat $p2Thick' : p2Mat;
-    final String ruleTermReq = kvLine('Penetration', '100% Hole &gt; Dia • $p1Label &amp; $p2Label', valueColor: '#334155', boldValue: false);
+    final String ruleTermReq =
+        kvLine('Hole &gt; Dia', '100% Pass', valueColor: '#334155', boldValue: false) +
+        kvLine('Plates', '$p1Label &amp; $p2Label', valueColor: '#334155', boldValue: false);
 
     final int termInitial = termRec != null ? termRec.produced : 0;
     final int termRetest = (termRec != null && (termRec.isRetest || termRec.retestProduced > 0)) ? (termRec.retestProduced > 0 ? termRec.retestProduced : termRec.produced) : 0;
@@ -4069,7 +4073,7 @@ class ReportGenerator {
     }
     final totalQty = scopedRecords.fold<int>(0, (sum, r) => sum + r.produced + (r.isRetest ? r.retestProduced : 0));
     final logoHtml = base64Logo.isNotEmpty
-        ? '<img src="data:image/png;base64,$base64Logo" width="102" height="42" style="object-fit: contain;" />'
+        ? '<img src="data:image/png;base64,$base64Logo" width="96" height="38" style="object-fit: contain;" />'
         : '';
 
     final inspectorSig = _findSignatureBase64(inspectorName, adminRules);
@@ -4077,14 +4081,14 @@ class ReportGenerator {
     final managerSig = _findSignatureBase64(managerName, adminRules);
 
     final inspectorSigImg = inspectorSig.isNotEmpty
-        ? '<img src="${_formatImageSrc(inspectorSig)}" style="max-height: 24px; max-width: 100px; object-fit: contain; display: block; margin: 0 auto 2px auto;" />'
-        : '<div style="height: 18px;"></div>';
+        ? '<img src="${_formatImageSrc(inspectorSig)}" style="max-height: 22px; max-width: 96px; object-fit: contain; display: block; margin: 0 auto 2px auto;" />'
+        : '<div style="height: 16px;"></div>';
     final supervisorSigImg = supervisorSig.isNotEmpty
-        ? '<img src="${_formatImageSrc(supervisorSig)}" style="max-height: 24px; max-width: 100px; object-fit: contain; display: block; margin: 0 auto 2px auto;" />'
-        : '<div style="height: 18px;"></div>';
+        ? '<img src="${_formatImageSrc(supervisorSig)}" style="max-height: 22px; max-width: 96px; object-fit: contain; display: block; margin: 0 auto 2px auto;" />'
+        : '<div style="height: 16px;"></div>';
     final managerSigImg = managerSig.isNotEmpty
-        ? '<img src="${_formatImageSrc(managerSig)}" style="max-height: 24px; max-width: 100px; object-fit: contain; display: block; margin: 0 auto 2px auto;" />'
-        : '<div style="height: 18px;"></div>';
+        ? '<img src="${_formatImageSrc(managerSig)}" style="max-height: 22px; max-width: 96px; object-fit: contain; display: block; margin: 0 auto 2px auto;" />'
+        : '<div style="height: 16px;"></div>';
 
     String formatStatusBadge(String status) {
       final s = status.trim().isEmpty ? '-' : status.trim();
@@ -4096,7 +4100,7 @@ class ReportGenerator {
       final bg = isApproved ? '#dcfce7' : (isRejected ? '#fee2e2' : '#fef3c7');
       final fg = isApproved ? '#15803d' : (isRejected ? '#b91c1c' : '#b45309');
       final border = isApproved ? '#86efac' : (isRejected ? '#fca5a5' : '#fde68a');
-      return '<span style="display: inline-block; padding: 2.5px 8px; border-radius: 4px; background-color: $bg; color: $fg; font-weight: 700; font-size: 8.6pt; border: 1px solid $border; white-space: nowrap;">$s</span>';
+      return '<span style="display: inline-block; padding: 2px 6px; border-radius: 4px; background-color: $bg; color: $fg; font-weight: 700; font-size: 9.4pt; border: 1px solid $border; white-space: nowrap;">$s</span>';
     }
 
     final certRowsBuffer = StringBuffer();
@@ -4140,8 +4144,8 @@ class ReportGenerator {
     // 4. EPVAT test (+21 °C, +52 °C, -54 °C)
     certRowsBuffer.writeln('''
           <tr class="alt-row">
-            <td rowspan="3" class="test-name-cell" style="width: 11%;">EPVAT Test</td>
-            <td class="temp-cell" style="width: 6.5%;">+21 &deg;C</td>
+            <td rowspan="3" class="test-name-cell">EPVAT Test</td>
+            <td class="temp-cell">+21 &deg;C</td>
             <td rowspan="3" class="sample-cell">$epvSample21</td>
             <td class="kv-cell">$epvResult21</td>
             <td class="kv-cell">$epvReq21</td>
@@ -4222,12 +4226,12 @@ class ReportGenerator {
   <style>
     @page {
       size: A4 portrait;
-      margin: 6mm 7.5mm !important;
+      margin: 4mm 5.5mm !important;
     }
     @media print {
       @page {
         size: A4 portrait;
-        margin: 6mm 7.5mm !important;
+        margin: 4mm 5.5mm !important;
       }
       html, body {
         margin: 0 !important;
@@ -4241,7 +4245,7 @@ class ReportGenerator {
       .cert-wrapper {
         width: 100% !important;
         max-width: 100% !important;
-        height: 281mm;
+        height: 287mm;
         margin: 0 !important;
         padding: 0 !important;
         box-shadow: none !important;
@@ -4256,7 +4260,7 @@ class ReportGenerator {
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       margin: 0;
-      padding: 10px 0;
+      padding: 8px 0;
       color: #0f172a;
       background-color: #f1f5f9;
       -webkit-print-color-adjust: exact;
@@ -4267,7 +4271,7 @@ class ReportGenerator {
       max-width: 100%;
       min-height: 297mm;
       margin: 0 auto;
-      padding: 6mm 7.5mm;
+      padding: 4mm 5.5mm;
       background-color: #ffffff;
       box-shadow: 0 4px 20px rgba(15, 23, 42, 0.10);
       display: flex;
@@ -4287,74 +4291,78 @@ class ReportGenerator {
     }
     .cert-footer {
       flex: 0 0 auto;
-      padding-top: 10px;
+      padding-top: 6px;
       page-break-inside: avoid;
     }
     .header-table {
       width: 100%;
       border-collapse: collapse;
       border-bottom: 1.5px solid #cbd5e1;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
     .header-table td {
       border: none !important;
       background: none !important;
-      padding: 0 0 4px 0 !important;
+      padding: 0 0 3px 0 !important;
     }
     .title-section {
       text-align: center;
-      margin: 4px 0 6px 0;
+      margin: 2px 0 4px 0;
     }
     .title-section h1 {
       font-size: 15.5pt;
       font-weight: 800;
       color: #0f172a;
-      letter-spacing: 0.45px;
-      margin: 0 0 2px 0;
+      letter-spacing: 0.4px;
+      margin: 0 0 1px 0;
       text-transform: uppercase;
+      line-height: 1.15;
     }
     .caliber-lot-bar {
-      font-size: 11pt;
+      font-size: 11.2pt;
       font-weight: 700;
       color: #0369a1;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
+      line-height: 1.15;
     }
     .title-line {
-      height: 2.5px;
+      height: 2.2px;
       width: 100%;
       background: linear-gradient(90deg, #0284c7, #06b6d4);
-      margin-top: 3px;
+      margin-top: 2px;
     }
     .details-strip {
       width: 100%;
       border-collapse: collapse;
-      margin: 6px 0;
+      margin: 4px 0;
       background-color: #f8fafc;
       border: 1px solid #cbd5e1;
     }
     .details-strip td {
-      padding: 6px 10px;
-      font-size: 9.8pt;
+      padding: 4px 8px;
+      font-size: 10.2pt;
       border: none !important;
+      line-height: 1.2;
     }
     .section-title {
-      font-size: 10pt;
+      font-size: 10.2pt;
       font-weight: 800;
       color: #0f172a;
       border-bottom: 1.5px solid #cbd5e1;
-      padding-bottom: 2.5px;
-      margin: 7px 0 6px 0;
+      padding-bottom: 2px;
+      margin: 4px 0 4px 0;
       text-transform: uppercase;
-      letter-spacing: 0.4px;
+      letter-spacing: 0.35px;
     }
     .results-table {
       width: 100%;
+      table-layout: fixed;
       flex: 1 1 auto;
       height: 100%;
       border-collapse: collapse;
       border: 1.4px solid #94a3b8;
       margin-bottom: 0;
-      font-size: 9.2pt;
+      font-size: 10pt;
     }
     .results-table th {
       background-color: #0f172a;
@@ -4362,18 +4370,20 @@ class ReportGenerator {
       font-weight: 700;
       text-align: center;
       vertical-align: middle;
-      padding: 6.5px 5px;
+      padding: 5.5px 3px;
       border: 1px solid #334155;
-      font-size: 8.8pt;
+      font-size: 9.2pt;
       text-transform: uppercase;
-      letter-spacing: 0.3px;
+      letter-spacing: 0.2px;
+      overflow: hidden;
     }
     .results-table td {
       border: 1px solid #cbd5e1;
-      padding: 5px 6.5px;
+      padding: 3px 5px;
       vertical-align: middle;
-      font-size: 9.2pt;
-      line-height: 1.3;
+      font-size: 10pt;
+      line-height: 1.2;
+      overflow-wrap: break-word;
     }
     .alt-row {
       background-color: #f8fafc;
@@ -4381,36 +4391,40 @@ class ReportGenerator {
     .test-name-cell {
       color: #0369a1;
       font-weight: 800;
-      font-size: 9.4pt;
+      font-size: 10pt;
       text-align: center;
       background-color: #f0f9ff;
+      line-height: 1.15;
     }
     .temp-cell {
       color: #0284c7;
       font-weight: 800;
       text-align: center;
-      font-size: 9pt;
+      font-size: 9.6pt;
       white-space: nowrap;
       background-color: #f8fafc;
+      padding: 3px 2px !important;
     }
     .sample-cell {
       text-align: center;
       font-weight: 600;
       color: #334155;
       white-space: nowrap;
-      font-size: 9pt;
+      font-size: 9.8pt;
+      padding: 3px 2px !important;
     }
     .kv-cell {
       text-align: left;
-      padding: 4px 7px !important;
+      padding: 2.5px 5.5px !important;
     }
     .kv-row {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
-      gap: 6px;
-      padding: 2px 0;
+      gap: 4px;
+      padding: 1px 0;
       border-bottom: 1px dashed #e2e8f0;
+      line-height: 1.18;
     }
     .kv-row:last-child {
       border-bottom: none;
@@ -4421,15 +4435,17 @@ class ReportGenerator {
     .kv-k {
       color: #475569;
       font-weight: 600;
-      font-size: 8.9pt;
-      white-space: nowrap;
+      font-size: 9.4pt;
+      white-space: normal;
+      flex: 0 1 auto;
     }
     .kv-v {
       color: #0f172a;
       font-weight: 700;
-      font-size: 9.1pt;
+      font-size: 9.8pt;
       text-align: right;
-      white-space: nowrap;
+      white-space: normal;
+      flex: 0 1 auto;
     }
     .muted {
       color: #94a3b8;
@@ -4438,16 +4454,19 @@ class ReportGenerator {
     .status-cell {
       text-align: center;
       vertical-align: middle;
+      padding: 3px 2px !important;
     }
     .rem-cell {
       text-align: center;
-      font-size: 8.4pt;
+      font-size: 8.8pt;
       color: #475569;
+      line-height: 1.15;
+      padding: 3px 2px !important;
     }
     .signatures-table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 8px;
+      margin-top: 5px;
       border: none;
       page-break-inside: avoid;
     }
@@ -4459,12 +4478,11 @@ class ReportGenerator {
     <!-- Corporate Header Text & Logo Section -->
     <table class="header-table">
       <tr>
-        <td style="width: 68%; text-align: left; vertical-align: middle;">
-          <div style="font-size: 16.5px; font-weight: 800; color: #0f172a;">Oman Munition Production Company</div>
-          <div style="font-size: 12px; font-weight: 700; color: #475569; margin-top: 1px;">QC And Engineering Department &bull; Ballistic Lab Section</div>
-          <div style="font-size: 11px; font-style: italic; color: #64748b; margin-top: 1px;">Final Lot Acceptance Certificate</div>
+        <td style="width: 72%; text-align: left; vertical-align: middle;">
+          <div style="font-size: 14pt; font-weight: 800; color: #0f172a; line-height: 1.15;">Oman Munition Production Company</div>
+          <div style="font-size: 9.6pt; font-weight: 700; color: #475569; margin-top: 1px;">QC And Engineering Department &bull; Ballistic Lab Section</div>
         </td>
-        <td style="width: 32%; text-align: right; vertical-align: middle;">
+        <td style="width: 28%; text-align: right; vertical-align: middle;">
           $logoHtml
         </td>
       </tr>
@@ -4480,12 +4498,12 @@ class ReportGenerator {
     <!-- Compact Details Strip -->
     <table class="details-strip">
       <tr>
-        <td style="width: 16%; font-weight: 700; color: #64748b;">Date Completed:</td>
-        <td style="width: 24%; font-weight: 800; color: #0f172a;">$completedDateStr</td>
-        <td style="width: 20%; font-weight: 700; color: #64748b;">Total Quantity Tested:</td>
-        <td style="width: 18%; font-weight: 800; color: #0f172a;">$totalQty rounds</td>
-        <td style="width: 10%; font-weight: 700; color: #64748b;">Status:</td>
-        <td style="width: 12%; text-align: right; font-weight: 800; color: $overallStatusColor;">${overallStatusText.toUpperCase()}</td>
+        <td style="width: 17%; font-weight: 700; color: #64748b; white-space: nowrap;">Date Completed:</td>
+        <td style="width: 21%; font-weight: 800; color: #0f172a; white-space: nowrap;">$completedDateStr</td>
+        <td style="width: 23%; font-weight: 700; color: #64748b; white-space: nowrap;">Total Quantity Tested:</td>
+        <td style="width: 17%; font-weight: 800; color: #0f172a; white-space: nowrap;">$totalQty rounds</td>
+        <td style="width: 9%; font-weight: 700; color: #64748b; white-space: nowrap;">Status:</td>
+        <td style="width: 13%; text-align: right; font-weight: 800; color: $overallStatusColor; white-space: nowrap;">${overallStatusText.toUpperCase()}</td>
       </tr>
     </table>
 
@@ -4493,14 +4511,23 @@ class ReportGenerator {
     <h3 class="section-title">Acceptance Test Results</h3>
     <div class="table-fill">
     <table class="results-table">
+      <colgroup>
+        <col style="width: 8.5%;" />
+        <col style="width: 6.5%;" />
+        <col style="width: 8%;" />
+        <col style="width: 29%;" />
+        <col style="width: 29.5%;" />
+        <col style="width: 10%;" />
+        <col style="width: 8.5%;" />
+      </colgroup>
       <thead>
         <tr>
-          <th colspan="2" style="width: 17.5%;">Test Name</th>
-          <th style="width: 8.5%;">Sample</th>
-          <th style="width: 30%;">Results</th>
-          <th style="width: 28%;">Requirements</th>
-          <th style="width: 9%;">Status</th>
-          <th style="width: 7%;">Remarks</th>
+          <th colspan="2">Test Name</th>
+          <th>Sample</th>
+          <th>Results</th>
+          <th>Requirements</th>
+          <th>Status</th>
+          <th>Remarks</th>
         </tr>
       </thead>
       <tbody>
@@ -4511,14 +4538,14 @@ ${certRowsBuffer.toString()}      </tbody>
 
     <div class="cert-footer">
     <!-- Unified Overall Lot Status + Sentencing Banner -->
-    <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px; border: 1.5px solid ${hasRejection ? '#fca5a5' : '#86efac'}; background-color: ${hasRejection ? '#fef2f2' : '#f0fdf4'}; page-break-inside: avoid;">
+    <table style="width: 100%; border-collapse: collapse; margin-bottom: 6px; border: 1.5px solid ${hasRejection ? '#fca5a5' : '#86efac'}; background-color: ${hasRejection ? '#fef2f2' : '#f0fdf4'}; page-break-inside: avoid;">
       <tr>
-        <td style="border: none; padding: 7px 12px; vertical-align: middle;">
-          <div style="font-size: 9.5pt; font-weight: 800; color: #1e293b; text-transform: uppercase; letter-spacing: 0.3px;">Overall Lot Acceptance Status &amp; Sentencing</div>
-          <div style="font-size: 9pt; font-weight: 600; color: #334155; margin-top: 2px; line-height: 1.3;">$sentenceRequirement</div>
+        <td style="border: none; padding: 5px 10px; vertical-align: middle;">
+          <div style="font-size: 9.8pt; font-weight: 800; color: #1e293b; text-transform: uppercase; letter-spacing: 0.3px;">Overall Lot Acceptance Status &amp; Sentencing</div>
+          <div style="font-size: 9.5pt; font-weight: 600; color: #334155; margin-top: 1px; line-height: 1.25;">$sentenceRequirement</div>
         </td>
-        <td style="border: none; padding: 7px 12px; text-align: right; vertical-align: middle; width: 130px;">
-          <span style="display: inline-block; font-size: 10pt; font-weight: 900; color: $overallStatusColor; background-color: ${hasRejection ? '#fee2e2' : '#dcfce7'}; padding: 4px 14px; border-radius: 4px; border: 1px solid ${hasRejection ? '#f87171' : '#4ade80'};">
+        <td style="border: none; padding: 5px 10px; text-align: right; vertical-align: middle; width: 135px;">
+          <span style="display: inline-block; font-size: 10.5pt; font-weight: 900; color: $overallStatusColor; background-color: ${hasRejection ? '#fee2e2' : '#dcfce7'}; padding: 3.5px 13px; border-radius: 4px; border: 1px solid ${hasRejection ? '#f87171' : '#4ade80'};">
             ${overallStatusText.toUpperCase()}
           </span>
         </td>
@@ -4528,23 +4555,23 @@ ${certRowsBuffer.toString()}      </tbody>
     <!-- Signatures Table -->
     <table class="signatures-table">
       <tr>
-        <td style="width: 33.33%; border: none; padding: 4px 6px; vertical-align: bottom; text-align: center;">
+        <td style="width: 33.33%; border: none; padding: 2px 5px; vertical-align: bottom; text-align: center;">
           $inspectorSigImg
-          <div style="border-bottom: 1px solid #94a3b8; width: 82%; margin: 0 auto 4px auto;"></div>
-          <div style="font-size: 9.2pt; color: #1e293b; font-weight: 700;">Prepared By: <span style="font-weight: 500;">$inspectorName</span></div>
-          <div style="font-size: 8.4pt; color: #64748b; margin-top: 1px;">Ballistic Technician</div>
+          <div style="border-bottom: 1px solid #94a3b8; width: 84%; margin: 0 auto 3px auto;"></div>
+          <div style="font-size: 9.6pt; color: #1e293b; font-weight: 700;">Prepared By: <span style="font-weight: 500;">$inspectorName</span></div>
+          <div style="font-size: 8.8pt; color: #64748b; margin-top: 1px;">Ballistic Technician</div>
         </td>
-        <td style="width: 33.33%; border: none; padding: 4px 6px; vertical-align: bottom; text-align: center;">
+        <td style="width: 33.33%; border: none; padding: 2px 5px; vertical-align: bottom; text-align: center;">
           $supervisorSigImg
-          <div style="border-bottom: 1px solid #94a3b8; width: 82%; margin: 0 auto 4px auto;"></div>
-          <div style="font-size: 9.2pt; color: #1e293b; font-weight: 700;">Approved By: <span style="font-weight: 500;">$supervisorName</span></div>
-          <div style="font-size: 8.4pt; color: #64748b; margin-top: 1px;">Action Ballistic &amp; Engineering Supervisor</div>
+          <div style="border-bottom: 1px solid #94a3b8; width: 84%; margin: 0 auto 3px auto;"></div>
+          <div style="font-size: 9.6pt; color: #1e293b; font-weight: 700;">Approved By: <span style="font-weight: 500;">$supervisorName</span></div>
+          <div style="font-size: 8.8pt; color: #64748b; margin-top: 1px;">Action Ballistic &amp; Engineering Supervisor</div>
         </td>
-        <td style="width: 33.33%; border: none; padding: 4px 6px; vertical-align: bottom; text-align: center;">
+        <td style="width: 33.33%; border: none; padding: 2px 5px; vertical-align: bottom; text-align: center;">
           $managerSigImg
-          <div style="border-bottom: 1px solid #94a3b8; width: 82%; margin: 0 auto 4px auto;"></div>
-          <div style="font-size: 9.2pt; color: #1e293b; font-weight: 700;">Authorized By: <span style="font-weight: 500;">$managerName</span></div>
-          <div style="font-size: 8.4pt; color: #64748b; margin-top: 1px;">Acting QC &amp; Engineering Manager</div>
+          <div style="border-bottom: 1px solid #94a3b8; width: 84%; margin: 0 auto 3px auto;"></div>
+          <div style="font-size: 9.6pt; color: #1e293b; font-weight: 700;">Authorized By: <span style="font-weight: 500;">$managerName</span></div>
+          <div style="font-size: 8.8pt; color: #64748b; margin-top: 1px;">Acting QC &amp; Engineering Manager</div>
         </td>
       </tr>
     </table>
@@ -4559,11 +4586,11 @@ ${certRowsBuffer.toString()}      </tbody>
         el.style.height = 'auto';
         el.style.minHeight = '0px';
         var isPrint = window.matchMedia && window.matchMedia('print').matches;
-        // Exact A4 printable height (297mm - 12mm top/bottom margins = 285mm ≈ 1077px at 96dpi; target 1062px for safety)
-        var targetH = isPrint ? 1062 : 1122;
+        // Exact A4 printable height (297mm - 8mm top/bottom margins = 289mm ≈ 1092px at 96dpi; target 1084px)
+        var targetH = isPrint ? 1084 : 1122;
         var naturalH = el.scrollHeight;
         if (naturalH > targetH) {
-          var scale = Math.max(0.66, targetH / naturalH);
+          var scale = Math.max(0.75, targetH / naturalH);
           el.style.zoom = scale.toFixed(3);
           el.style.height = Math.floor(targetH / scale) + 'px';
         } else {
@@ -4577,10 +4604,10 @@ ${certRowsBuffer.toString()}      </tbody>
         el.style.zoom = '1';
         el.style.height = 'auto';
         el.style.minHeight = '0px';
-        var maxH = 1062;
+        var maxH = 1084;
         var h = el.scrollHeight;
         if (h > maxH) {
-          var scale = Math.max(0.66, maxH / h);
+          var scale = Math.max(0.75, maxH / h);
           el.style.zoom = scale.toFixed(3);
           el.style.height = Math.floor(maxH / scale) + 'px';
         } else {
@@ -4629,7 +4656,7 @@ ${certRowsBuffer.toString()}      </tbody>
   <style>
     @page Section1 {
       size: 595.3pt 841.9pt;
-      margin: 14.0pt 18.0pt 12.0pt 18.0pt;
+      margin: 10.0pt 14.0pt 10.0pt 14.0pt;
       mso-header-margin: 0pt;
       mso-footer-margin: 0pt;
     }
@@ -4639,35 +4666,35 @@ ${certRowsBuffer.toString()}      </tbody>
       mso-margin-bottom-alt: 0pt;
       mso-line-height-rule: exactly;
     }
-    body { font-family: Calibri, Arial, sans-serif; font-size: 9pt; color: #0f172a; margin: 0; padding: 0; line-height: 1.2; }
+    body { font-family: Calibri, Arial, sans-serif; font-size: 9.8pt; color: #0f172a; margin: 0; padding: 0; line-height: 1.18; }
     .cert-wrapper { width: 100%; margin: 0; padding: 0; }
-    .header-table { width: 100%; border-collapse: collapse; border-bottom: 1.5pt solid #cbd5e1; margin-bottom: 4pt; }
-    .header-table td { border: none !important; padding: 0 0 3pt 0 !important; }
-    .title-section { text-align: center; margin: 3pt 0 5pt 0; }
-    .title-section h1 { font-size: 14.5pt; font-weight: bold; color: #0f172a; margin: 0 0 2pt 0; text-transform: uppercase; line-height: 1.15; }
-    .caliber-lot-bar { font-size: 10.5pt; font-weight: bold; color: #0369a1; margin-bottom: 3pt; text-align: center; }
+    .header-table { width: 100%; border-collapse: collapse; border-bottom: 1.5pt solid #cbd5e1; margin-bottom: 3pt; }
+    .header-table td { border: none !important; padding: 0 0 2pt 0 !important; }
+    .title-section { text-align: center; margin: 2pt 0 4pt 0; }
+    .title-section h1 { font-size: 15pt; font-weight: bold; color: #0f172a; margin: 0 0 1.5pt 0; text-transform: uppercase; line-height: 1.15; }
+    .caliber-lot-bar { font-size: 11pt; font-weight: bold; color: #0369a1; margin-bottom: 2.5pt; text-align: center; }
     .title-line { height: 2pt; width: 100%; background-color: #0284c7; border-bottom: 2pt solid #0284c7; margin-top: 2pt; }
-    .details-strip { width: 100%; border-collapse: collapse; margin: 4pt 0; background-color: #f8fafc; border: 1pt solid #cbd5e1; }
-    .details-strip td { border: none !important; padding: 3.5pt 6pt; font-size: 9pt; }
-    .section-title { font-size: 9.5pt; font-weight: bold; color: #0f172a; border-bottom: 1.2pt solid #cbd5e1; padding-bottom: 1.5pt; margin: 4pt 0 4pt 0; text-transform: uppercase; }
+    .details-strip { width: 100%; border-collapse: collapse; margin: 3.5pt 0; background-color: #f8fafc; border: 1pt solid #cbd5e1; }
+    .details-strip td { border: none !important; padding: 3pt 6pt; font-size: 9.8pt; }
+    .section-title { font-size: 10pt; font-weight: bold; color: #0f172a; border-bottom: 1.2pt solid #cbd5e1; padding-bottom: 1.5pt; margin: 3.5pt 0 3.5pt 0; text-transform: uppercase; }
     table { border-collapse: collapse; width: 100%; }
-    table.results-table { border-collapse: collapse; width: 100%; border: 1pt solid #94a3b8; margin-bottom: 5pt; }
-    table.results-table th { background-color: #0f172a; color: #ffffff; font-weight: bold; text-align: center; border: 1pt solid #334155; padding: 4pt 3pt; font-size: 8.4pt; text-transform: uppercase; }
-    table.results-table td { border: 0.75pt solid #cbd5e1; padding: 3pt 4.5pt; font-size: 8.6pt; vertical-align: middle; line-height: 1.18; }
+    table.results-table { border-collapse: collapse; width: 100%; border: 1pt solid #94a3b8; margin-bottom: 4pt; }
+    table.results-table th { background-color: #0f172a; color: #ffffff; font-weight: bold; text-align: center; border: 1pt solid #334155; padding: 3.5pt 3pt; font-size: 9pt; text-transform: uppercase; }
+    table.results-table td { border: 0.75pt solid #cbd5e1; padding: 2.2pt 4pt; font-size: 9.5pt; vertical-align: middle; line-height: 1.15; }
     .alt-row { background-color: #f8fafc; }
-    .test-name-cell { color: #0369a1; font-weight: bold; font-size: 8.8pt; text-align: center; background-color: #f0f9ff; }
-    .temp-cell { color: #0284c7; font-weight: bold; text-align: center; font-size: 8.5pt; background-color: #f8fafc; }
-    .sample-cell { text-align: center; font-weight: bold; color: #334155; font-size: 8.5pt; }
-    .kv-cell { text-align: left; padding: 2.5pt 4.5pt !important; }
-    .kv-row { padding: 1pt 0; border-bottom: 0.5pt dashed #e2e8f0; font-size: 8.4pt; }
+    .test-name-cell { color: #0369a1; font-weight: bold; font-size: 9.8pt; text-align: center; background-color: #f0f9ff; }
+    .temp-cell { color: #0284c7; font-weight: bold; text-align: center; font-size: 9.4pt; background-color: #f8fafc; }
+    .sample-cell { text-align: center; font-weight: bold; color: #334155; font-size: 9.4pt; }
+    .kv-cell { text-align: left; padding: 2pt 4pt !important; }
+    .kv-row { padding: 0.8pt 0; border-bottom: 0.5pt dashed #e2e8f0; font-size: 9.4pt; }
     .kv-sep { display: inline; }
     .kv-k { color: #475569; font-weight: bold; }
     .kv-v { color: #0f172a; font-weight: bold; }
     .muted { color: #94a3b8; font-style: italic; }
-    .status-cell { text-align: center; font-size: 8.4pt; }
-    .rem-cell { text-align: center; font-size: 8pt; color: #475569; }
-    .signatures-table { border: none !important; margin-top: 6pt; width: 100%; }
-    .signatures-table td { border: none !important; padding: 3pt 4pt; vertical-align: bottom; text-align: center; font-size: 8.8pt; }
+    .status-cell { text-align: center; font-size: 9.2pt; }
+    .rem-cell { text-align: center; font-size: 8.8pt; color: #475569; }
+    .signatures-table { border: none !important; margin-top: 4pt; width: 100%; }
+    .signatures-table td { border: none !important; padding: 2pt 4pt; vertical-align: bottom; text-align: center; font-size: 9.4pt; }
     .ref-footer { display: none; }
   </style>
 </head>

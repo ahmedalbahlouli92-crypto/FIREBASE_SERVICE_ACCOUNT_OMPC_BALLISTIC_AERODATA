@@ -303,6 +303,17 @@ class SupabaseService {
       }
     }
 
+    final String bSup = (source['bullet_supplier'] ?? source['bulletSupplier'] ?? '').toString().trim();
+    final String bGr = (source['bullet_grain_size'] ?? source['bulletGrainSize'] ?? '').toString().trim();
+    final String bLoad = (source['sample_loading_method'] ?? source['sampleLoadingMethod'] ?? '').toString().trim();
+    final String bRecv = (source['sample_received_date'] ?? source['sampleReceivedDate'] ?? '').toString().trim();
+    if (bSup.isNotEmpty || bGr.isNotEmpty || bLoad.isNotEmpty || bRecv.isNotEmpty) {
+      final origNotes = (sanitized['notes'] ?? '').toString();
+      final cleaned = origNotes.replaceAll(RegExp(r'\s*\[BULLET\|[^\]]*\]'), '').trim();
+      final tag = '[BULLET|sup:$bSup|gr:$bGr|load:$bLoad|recv:$bRecv]';
+      sanitized['notes'] = cleaned.isEmpty ? tag : '$cleaned $tag';
+    }
+
     sanitized.remove('is_retest');
     sanitized.remove('retest_timestamp');
     sanitized.remove('retest_operator');
@@ -312,6 +323,22 @@ class SupabaseService {
     sanitized.remove('retest_produced');
     sanitized.remove('retest_defects');
     sanitized.remove('retest_metrics');
+    // Strip newer client-side columns not present in remote ballistic_records schema
+    // so inserts/updates always succeed cleanly on the first request.
+    sanitized.remove('bullet_supplier');
+    sanitized.remove('bullet_grain_size');
+    sanitized.remove('sample_loading_method');
+    sanitized.remove('sample_received_date');
+    sanitized.remove('t4_mean');
+    sanitized.remove('t4_min');
+    sanitized.remove('t4_max');
+    sanitized.remove('t4_range');
+    sanitized.remove('t4_sd');
+    sanitized.remove('t4_rounds');
+    sanitized.remove('primer_alpha3');
+    sanitized.remove('primer_emax');
+    sanitized.remove('primer_emin');
+    sanitized.remove('primer_drop_table');
     return sanitized;
   }
 

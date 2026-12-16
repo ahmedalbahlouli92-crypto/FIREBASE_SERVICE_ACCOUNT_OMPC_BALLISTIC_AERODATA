@@ -1046,6 +1046,30 @@ class BallisticRecord {
       } catch (_) {}
     }
 
+    String bulletSupplier = toStr(map['bullet_supplier']);
+    String bulletGrainSize = toStr(map['bullet_grain_size']);
+    String sampleLoadingMethod = toStr(map['sample_loading_method']);
+    String sampleReceivedDate = toStr(map['sample_received_date']);
+    if (rawNotes.contains('[BULLET|')) {
+      try {
+        final startIndex = rawNotes.indexOf('[BULLET|');
+        final tag = rawNotes.substring(startIndex + 8);
+        final endTag = tag.indexOf(']');
+        final content = endTag != -1 ? tag.substring(0, endTag) : tag;
+        for (final part in content.split('|')) {
+          if (part.startsWith('sup:') && bulletSupplier.isEmpty) {
+            bulletSupplier = part.substring(4).trim();
+          } else if (part.startsWith('gr:') && bulletGrainSize.isEmpty) {
+            bulletGrainSize = part.substring(3).trim();
+          } else if (part.startsWith('load:') && sampleLoadingMethod.isEmpty) {
+            sampleLoadingMethod = part.substring(5).trim();
+          } else if (part.startsWith('recv:') && sampleReceivedDate.isEmpty) {
+            sampleReceivedDate = part.substring(5).trim();
+          }
+        }
+      } catch (_) {}
+    }
+
     return BallisticRecord(
       id: map['id']?.toString(),
       timestamp: toStr(map['timestamp']),
@@ -1177,10 +1201,10 @@ class BallisticRecord {
       retestMetrics: retestMetrics,
       referenceNo: referenceNo,
       technicianName: technicianName,
-      bulletSupplier: toStr(map['bullet_supplier']),
-      bulletGrainSize: toStr(map['bullet_grain_size']),
-      sampleLoadingMethod: toStr(map['sample_loading_method']),
-      sampleReceivedDate: toStr(map['sample_received_date']),
+      bulletSupplier: bulletSupplier,
+      bulletGrainSize: bulletGrainSize,
+      sampleLoadingMethod: sampleLoadingMethod,
+      sampleReceivedDate: sampleReceivedDate,
     );
   }
 

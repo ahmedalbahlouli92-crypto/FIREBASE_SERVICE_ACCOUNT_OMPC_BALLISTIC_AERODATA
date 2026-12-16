@@ -19,20 +19,17 @@ function getGitHubToken() {
 const GITHUB_TOKEN = getGitHubToken();
 const OWNER = 'ahmedalbahlouli92-crypto';
 const REPO = 'FIREBASE_SERVICE_ACCOUNT_OMPC_BALLISTIC_AERODATA';
-const TAG_NAME = 'v2.0.18';
-const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.18 (Component Bullet Test Fix, Date-Based Component Year Filter, SPC Accuracy SD X/Y Default & Rejected Tests Inspector)';
-const BODY = `## OMPC Ballistic AeroData v2.0.18
+const TAG_NAME = 'v2.0.19';
+const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.19 (Certificate Larger Crisp Typography & Bullet Component Persistence Fix)';
+const BODY = `## OMPC Ballistic AeroData v2.0.19
 
 ### Key Fixes & Enhancements:
-1. **Component Test — Bullet Test Restored**:
-   - Restored Bullet components across Log Entry, Inspection Logs, Edit Dialog, Report Preview, Dashboard filters, and Supabase table routing.
-   - Prevented caliber switches from resetting Bullet components back to Primer Sensitivity Test and fixed lot label to "Lot of Shipment".
-2. **Component Test — Year Filter Based Strictly on Date & Time**:
-   - Component Test Inspection Logs now extract record years strictly from Date & Time instead of supplier lot numbers, keeping all 2026 bullet/primer/propellant records visible.
-3. **SPC Matrix — Accuracy Defaults to SD X & SD Y**:
-   - Accuracy Test and Bullet components now default to plotting SD X (mm) and SD Y (mm) instead of Velocity, with Mean Velocity still selectable as an optional chip.
-4. **Interactive Rejected / Retest Tests Inspector**:
-   - Clicking the REJECTED / RETEST KPI card on the Dashboard opens a searchable, filterable modal detailing all flagged tests (Date, Test Name, Caliber, Lot/Hopper, Inspector, Qty/Defects, Results summary, Remarks, and 1-click Report preview).
+1. **Final Lot Acceptance Certificate - True Larger Font & Full A4 Page Fill**:
+   - Fixed horizontal table overflow (added table-layout: fixed, explicit colgroup widths, safe text wrapping, and two-line Terminal Effect requirements) that previously caused Chrome PDF print to auto-shrink the entire certificate by ~21%.
+   - Upgraded typography across HTML/PDF and Word (.doc) to crisp 9.8pt-10.2pt body text, 15.5pt title, and compact corporate header while staying strictly on 1 single full A4 page.
+2. **Component Test - Permanent Bullet Test Persistence in Supabase**:
+   - Sanitized Supabase writes upfront to strip 14 columns absent from the live ballistic_records schema and encode bullet metadata (Supplier, Grain Size, Sample Loading Method, Received Date) into a clean [BULLET|...] notes tag.
+   - Automatically decodes bullet metadata back on load/sync and hides internal tags from printed remarks so Bullet component tests save permanently on the first attempt.
 `;
 
 function request(options, postData) {
@@ -142,7 +139,7 @@ async function main() {
     { name: 'OMPC_Ballistic_AeroData.exe', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.exe' },
     { name: 'OMPC_Ballistic_AeroData_Portable.zip', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_Portable.zip' },
     { name: 'Force_Unlock_All.bat', path: 'C:\\Users\\user\\Desktop\\Force_Unlock_All.bat' },
-    { name: 'OMPC_Ballistic_AeroData_v2.0.18.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.18.apk' },
+    { name: 'OMPC_Ballistic_AeroData_v2.0.19.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.19.apk' },
     { name: 'OMPC_Ballistic_AeroData.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.apk' },
     { name: 'supabase_tables_setup.sql', path: path.join(__dirname, '..', 'supabase_tables_setup.sql') }
   ];
