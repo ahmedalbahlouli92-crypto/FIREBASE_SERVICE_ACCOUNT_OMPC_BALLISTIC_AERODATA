@@ -224,21 +224,27 @@ class _EntryTabState extends State<EntryTab> {
   ];
 
   List<String> get _currentSupplierPropellantCodes {
+    final sup = _propellantSupplier.trim();
+    if (sup.isEmpty) return const [];
     final supplierCodesMap = widget.adminRules['propellant_supplier_codes'];
-    if (supplierCodesMap is Map && supplierCodesMap.containsKey(_propellantSupplier)) {
-      final list = List<String>.from(supplierCodesMap[_propellantSupplier] ?? []);
-      if (list.isNotEmpty) {
-        if (!list.contains('Other')) return [...list, 'Other'];
-        return list;
+    if (supplierCodesMap is Map) {
+      for (final entry in supplierCodesMap.entries) {
+        if (entry.key.toString().trim().toLowerCase() == sup.toLowerCase()) {
+          final list = List<String>.from(entry.value ?? []);
+          if (list.isNotEmpty) {
+            if (!list.contains('Other')) return [...list, 'Other'];
+            return list;
+          }
+        }
       }
     }
-    if (_propellantSupplier == 'Explosia') {
+    if (sup == 'Explosia') {
       return ['D-073.4', 'D-073.5', 'D-073.6', 'S060', 'S062', 'S070', 'Other'];
-    } else if (_propellantSupplier == 'PB Clermont') {
+    } else if (sup == 'PB Clermont') {
       return ['PB-540', 'PCL 507', 'PCL 511', 'Other'];
-    } else if (_propellantSupplier == 'Gold Force') {
+    } else if (sup == 'Gold Force') {
       return ['SP9', 'GF-201', 'GF-302', 'Other'];
-    } else if (_propellantSupplier == 'Milan') {
+    } else if (sup == 'Milan') {
       return ['Bofors RP3', 'RP-15', 'RP-20', 'Other'];
     }
     return _propellantCodes;
@@ -492,6 +498,15 @@ class _EntryTabState extends State<EntryTab> {
   // Local storage auto-save state
   final StorageService _storageService = StorageService();
   Timer? _autoSaveDebounce;
+  bool _suppressAutoSave = false;
+  Map<String, dynamic>? _pendingSavedDraft;
+  String _expComponentType = 'Bullet';
+  String _expTestMethod = 'Accuracy';
+  String _expVerdict = 'Under Evaluation';
+  final _expTitleController = TextEditingController();
+  final _expSupplierController = TextEditingController();
+  final _expSpecChargeController = TextEditingController();
+  final _expMeasuredResultsController = TextEditingController();
   Timer? _liveClockTimer;
   String _autoSaveStatus = '';
   DateTime? _lastAutoSaveTime;
@@ -960,67 +975,44 @@ class _EntryTabState extends State<EntryTab> {
 
   List<String> get _gp2Transducers => _allGp6Transducers;
 
-  // Equipment lists & Round counting
-  List<String> get _accuracyBarrels {
+  List<String> _lookupCaliberBarrels(dynamic byCal) {
+    final cal = _caliber.trim();
+    if (cal.isEmpty || byCal is! Map) return const [];
     final Set<String> result = {};
-    final byCal = widget.adminRules['accuracy_barrels_by_caliber'];
-    if (byCal is Map && byCal.containsKey(_caliber)) {
-      final list = byCal[_caliber];
-      if (list is List && list.isNotEmpty) {
+    void collect(dynamic list) {
+      if (list is List) {
         for (final e in list) {
           final s = e.toString().trim();
           if (s.isNotEmpty) result.add(s);
         }
-        if (result.isNotEmpty) return result.toList();
       }
     }
-    final accList = widget.adminRules['accuracy_barrels'];
-    if (accList is List) {
-      for (final e in accList) {
-        final s = e.toString().trim();
-        if (s.isNotEmpty) result.add(s);
-      }
-    }
-    final genList = widget.adminRules['barrel_serial_numbers'];
-    if (genList is List) {
-      for (final e in genList) {
-        final s = e.toString().trim();
-        if (s.isNotEmpty) result.add(s);
+    for (final entry in byCal.entries) {
+      if (entry.key.toString().trim().toLowerCase() == cal.toLowerCase()) {
+        collect(entry.value);
       }
     }
     if (result.isNotEmpty) return result.toList();
-    return ['ACC-B-101', 'ACC-B-102', 'ACC-B-103'];
+
+    final calLower = cal.toLowerCase();
+    for (final entry in byCal.entries) {
+      final kLower = entry.key.toString().trim().toLowerCase();
+      if (kLower.isNotEmpty && (calLower.startsWith(kLower) || calLower.contains(kLower))) {
+        collect(entry.value);
+      }
+    }
+    return result.toList();
+  }
+
+  // Equipment lists & Round counting
+  List<String> get _accuracyBarrels {
+    if (_caliber.trim().isEmpty) return const [];
+    return _lookupCaliberBarrels(widget.adminRules['accuracy_barrels_by_caliber']);
   }
 
   List<String> get _epvatBarrels {
-    final Set<String> result = {};
-    final byCal = widget.adminRules['epvat_barrels_by_caliber'];
-    if (byCal is Map && byCal.containsKey(_caliber)) {
-      final list = byCal[_caliber];
-      if (list is List && list.isNotEmpty) {
-        for (final e in list) {
-          final s = e.toString().trim();
-          if (s.isNotEmpty) result.add(s);
-        }
-        if (result.isNotEmpty) return result.toList();
-      }
-    }
-    final epvList = widget.adminRules['epvat_barrels'];
-    if (epvList is List) {
-      for (final e in epvList) {
-        final s = e.toString().trim();
-        if (s.isNotEmpty) result.add(s);
-      }
-    }
-    final genList = widget.adminRules['barrel_serial_numbers'];
-    if (genList is List) {
-      for (final e in genList) {
-        final s = e.toString().trim();
-        if (s.isNotEmpty) result.add(s);
-      }
-    }
-    if (result.isNotEmpty) return result.toList();
-    return ['EPVAT-B-201', 'EPVAT-B-202', 'EPVAT-B-203'];
+    if (_caliber.trim().isEmpty) return const [];
+    return _lookupCaliberBarrels(widget.adminRules['epvat_barrels_by_caliber']);
   }
 
   List<String> get _gp6Serials => _allGp6Transducers;
@@ -1243,26 +1235,27 @@ class _EntryTabState extends State<EntryTab> {
     return list;
   }
 
+  String _normalizePrimerSupplierName(String raw) {
+    final lower = raw.trim().toLowerCase();
+    if (lower.contains('ginex') || lower.contains('ginix')) {
+      return 'unis "ginex"';
+    }
+    return lower;
+  }
+
   List<String> _getPrimerLotsForCaliberAndSupplier(String cal, String supplier) {
+    final sup = supplier.trim();
+    if (sup.isEmpty) return const [];
+    final normSup = _normalizePrimerSupplierName(sup);
     final Set<String> lots = {};
     for (final r in widget.componentPrimerRecords) {
+      if (!r.testName.toLowerCase().contains('primer')) continue;
       final matchCal = cal.isEmpty || _isSameCaliberFamily(r.caliber, cal);
-      final matchSup = supplier.isEmpty || r.primerSupplier.trim().toLowerCase() == supplier.trim().toLowerCase();
+      final matchSup = _normalizePrimerSupplierName(r.primerSupplier) == normSup;
       if (matchCal && matchSup) {
-        final l = r.primerLot.isNotEmpty ? r.primerLot : r.lotNumber;
-        if (l.trim().isNotEmpty) lots.add(l.trim());
+        final l = r.primerLot.trim().isNotEmpty ? r.primerLot.trim() : r.lotNo.trim();
+        if (l.isNotEmpty) lots.add(l);
       }
-    }
-    for (final r in widget.records) {
-      final matchCal = cal.isEmpty || _isSameCaliberFamily(r.caliber, cal);
-      final matchSup = supplier.isEmpty || r.primerSupplier.trim().toLowerCase() == supplier.trim().toLowerCase();
-      if (matchCal && matchSup) {
-        final l = r.primerLot.isNotEmpty ? r.primerLot : r.lotNumber;
-        if (l.trim().isNotEmpty) lots.add(l.trim());
-      }
-    }
-    if (_primerLotController.text.trim().isNotEmpty) {
-      lots.add(_primerLotController.text.trim());
     }
     return lots.toList()..sort();
   }
@@ -1935,7 +1928,16 @@ class _EntryTabState extends State<EntryTab> {
         return false;
       }
     }
-    if (_testName == 'Waterproof Test') {
+    if (_testName == 'Component Experiment') {
+      if (_expTitleController.text.trim().isEmpty) {
+        notifyMissing('Experiment Title / Objective');
+        return false;
+      }
+      if (_expMeasuredResultsController.text.trim().isEmpty) {
+        notifyMissing('Measured Results Summary');
+        return false;
+      }
+    } else if (_testName == 'Waterproof Test') {
       if (_pressureController.text.trim().isEmpty) {
         notifyMissing('Waterproof Pressure (Bar)');
         return false;
@@ -2551,7 +2553,7 @@ class _EntryTabState extends State<EntryTab> {
       return EntryTab.testNames.where((t) => t != 'Primer Sensitivity Test' && t != 'Propellant Test').toList();
     }
     if (widget.currentModule == 'Component Test') {
-      return const ['Primer Sensitivity Test', 'Propellant Test', 'Bullet components'];
+      return const ['Primer Sensitivity Test', 'Propellant Test', 'Bullet components', 'Component Experiment'];
     }
     return EntryTab.testNames.where((t) => t != 'Propellant Test').toList();
   }
@@ -2562,6 +2564,7 @@ class _EntryTabState extends State<EntryTab> {
       return test == 'Propellant Test' ||
           test == 'Primer Sensitivity Test' ||
           test == 'Bullet components' ||
+          test == 'Component Experiment' ||
           test == 'Accuracy Test';
     }
     if (test == 'Propellant Test') return false;
@@ -2658,6 +2661,7 @@ class _EntryTabState extends State<EntryTab> {
     if (test == 'Residual Stress Test') return isLot ? 50 : 20;
     if (test == 'Terminal Effect Test') return 30;
     if (test == 'Firing Rate Cycle Test') return 60;
+    if (test == 'Component Experiment') return 10;
     if (test == 'Primer Sensitivity Test') return 275;
     if (test == 'Accuracy Test' || test == 'Bullet components') {
       if (c.contains('.223') || c.contains('.308') || c.contains('match') || c.contains('luger')) {
@@ -2833,13 +2837,22 @@ class _EntryTabState extends State<EntryTab> {
       }
       _updateDefaultDistance();
       _updateEpvatSampleSizeForCaliber(_caliber);
+      final validBarrels = _isAccuracyOrBullet ? _accuracyBarrels : _epvatBarrels;
+      if (_barrelSNController.text.isNotEmpty && !validBarrels.contains(_barrelSNController.text.trim())) {
+        _barrelSNController.clear();
+      }
       if (_testName == 'Primer Sensitivity Test') {
         final prRules = _getPrimerRulesForCaliber();
         _primerDropWeightController.text = ((prRules['drop_weight'] ?? 55.0) as num).toStringAsFixed(1);
+        _primerSupplier = '';
         _selectedComponentPrimerLot = null;
         _clearPrimerFields();
       }
       if (_testName == 'EPVAT test' || _testName == 'Propellant Test') {
+        if (_primerLotController.text.isNotEmpty && !_getPrimerLotsForCaliberAndSupplier(_caliber, _primerSupplier).contains(_primerLotController.text.trim())) {
+          _selectedComponentPrimerLot = null;
+          _primerLotController.clear();
+        }
         _recalculateEpvatStats();
       }
       _syncFunctionWeaponState(resetSelections: true);
@@ -2955,7 +2968,13 @@ class _EntryTabState extends State<EntryTab> {
         _functionSingleTemp = '+21';
       }
       if (widget.currentModule == 'Component Test') {
-        if (newTest == 'Accuracy Test' || newTest == 'Bullet components') {
+        if (newTest == 'Component Experiment') {
+          if (_lotController.text.trim().isEmpty) {
+            final yr = DateTime.now().year;
+            final existingExp = widget.records.where((r) => r.testName == 'Component Experiment').length;
+            _lotController.text = 'EXP-$yr-${(existingExp + 1).toString().padLeft(3, '0')}';
+          }
+        } else if (newTest == 'Accuracy Test' || newTest == 'Bullet components') {
           if (!calibers.contains(_caliber)) {
             _caliber = '5.56x45 .223 55 grains';
             widget.onCaliberChanged(_caliber);
@@ -3035,9 +3054,10 @@ class _EntryTabState extends State<EntryTab> {
 
   // Local auto-save debouncer and persistence engine
   void _scheduleAutoSave() {
+    if (_suppressAutoSave) return;
     _autoSaveDebounce?.cancel();
     _autoSaveDebounce = Timer(const Duration(milliseconds: 600), () {
-      _saveDraft();
+      if (!_suppressAutoSave) _saveDraft();
     });
   }
 
@@ -3173,6 +3193,47 @@ class _EntryTabState extends State<EntryTab> {
       }
     } catch (e) {
       print("Draft autosave error: $e");
+    }
+  }
+
+  Future<void> _checkForSavedDraft() async {
+    if (_testName.isEmpty) return;
+    try {
+      final draft = await _storageService.loadFormDraft(scope: _draftScope);
+      if (draft == null || draft.isEmpty || !mounted) return;
+      final lotStr = (draft['lot'] ?? draft['lotThreeDigits'] ?? draft['hopperThreeDigits'] ?? '').toString().trim();
+      final hasData = lotStr.isNotEmpty ||
+          (draft['meanX'] ?? '').toString().trim().isNotEmpty ||
+          (draft['epvatP1Mean'] ?? '').toString().trim().isNotEmpty ||
+          (draft['notes'] ?? '').toString().trim().isNotEmpty;
+      if (!hasData) {
+        await _storageService.clearFormDraft(scope: _draftScope);
+        return;
+      }
+      setState(() {
+        _pendingSavedDraft = draft;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _discardPendingDraft() async {
+    _autoSaveDebounce?.cancel();
+    await _storageService.clearFormDraft(scope: _draftScope);
+    await _storageService.clearFormDraft();
+    if (mounted) {
+      setState(() {
+        _pendingSavedDraft = null;
+        _autoSaveStatus = '';
+      });
+    }
+  }
+
+  Future<void> _restorePendingDraft() async {
+    await _loadSavedDraft();
+    if (mounted) {
+      setState(() {
+        _pendingSavedDraft = null;
+      });
     }
   }
 
@@ -3354,7 +3415,7 @@ class _EntryTabState extends State<EntryTab> {
       if (_testName == 'Accuracy Test') {
         _testName = 'Bullet components';
       }
-      if (_testName != 'Propellant Test' && _testName != 'Primer Sensitivity Test' && _testName != 'Bullet components') {
+      if (_testName != 'Propellant Test' && _testName != 'Primer Sensitivity Test' && _testName != 'Bullet components' && _testName != 'Component Experiment') {
         _testName = 'Primer Sensitivity Test';
       }
     } else if ((widget.currentModule == 'Daily Test' || widget.currentModule == 'Daily Test Report') && _testName.isNotEmpty) {
@@ -3506,8 +3567,8 @@ class _EntryTabState extends State<EntryTab> {
     // Apply caliber-specific sample sizing for EPVAT (30 for M80/SS109/9mm, 20 for M193, 10 for others)
     _updateEpvatSampleSizeForCaliber(_caliber);
 
-    // Load any auto-saved local draft
-    _loadSavedDraft();
+    // Check for unsaved draft without silently overwriting a fresh session
+    _checkForSavedDraft();
 
     // Add listener to Quantity Tested controller to resize individual rounds count dynamically
     _producedController.addListener(() {
@@ -3550,23 +3611,11 @@ class _EntryTabState extends State<EntryTab> {
         _technicianController.text = adminTech;
       }
       _syncFunctionWeaponState();
-      if (_accuracyBarrels.isNotEmpty && (_barrelSNController.text.isEmpty || !_accuracyBarrels.contains(_barrelSNController.text))) {
-        if (_isAccuracyOrBullet) _barrelSNController.text = _accuracyBarrels.first;
+      if (_isAccuracyOrBullet && _barrelSNController.text.isNotEmpty && !_accuracyBarrels.contains(_barrelSNController.text)) {
+        _barrelSNController.clear();
       }
-      if (_epvatBarrels.isNotEmpty && (_barrelSNController.text.isEmpty || !_epvatBarrels.contains(_barrelSNController.text))) {
-        if (_testName == 'EPVAT test') _barrelSNController.text = _epvatBarrels.first;
-      }
-      if (_gp1Transducers.isNotEmpty && (_epvatSensor1Controller.text.isEmpty || !_gp1Transducers.contains(_epvatSensor1Controller.text))) {
-        _epvatSensor1Controller.text = _gp1Transducers.first;
-      }
-      if (_gp6Serials.isNotEmpty && (_gp6SerialController.text.isEmpty || !_gp6Serials.contains(_gp6SerialController.text))) {
-        _gp6SerialController.text = _gp6Serials.first;
-      }
-      if (_gp2Transducers.isNotEmpty && (_epvatSensor2Controller.text.isEmpty || !_gp2Transducers.contains(_epvatSensor2Controller.text))) {
-        _epvatSensor2Controller.text = _gp2Transducers.first;
-      }
-      if (_barrelSerialNumbers.isNotEmpty && (_terminalBarrelSNController.text.isEmpty || !_barrelSerialNumbers.contains(_terminalBarrelSNController.text))) {
-        _terminalBarrelSNController.text = _barrelSerialNumbers.first;
+      if (_testName == 'EPVAT test' && _barrelSNController.text.isNotEmpty && !_epvatBarrels.contains(_barrelSNController.text)) {
+        _barrelSNController.clear();
       }
     }
   }
@@ -3785,6 +3834,10 @@ class _EntryTabState extends State<EntryTab> {
     });
     _scrollController.dispose();
     _gp6SerialController.dispose();
+    _expTitleController.dispose();
+    _expSupplierController.dispose();
+    _expSpecChargeController.dispose();
+    _expMeasuredResultsController.dispose();
     _operatorFocusNode.dispose();
     _testTimeFocusNode.dispose();
     _lotFocusNode.dispose();
@@ -4310,6 +4363,11 @@ class _EntryTabState extends State<EntryTab> {
         return record;
       } else {
         String customRecordNotes = _notesController.text.trim();
+        if (_testName == 'Component Experiment') {
+          String safeExp(String v) => v.replaceAll('|', '/').replaceAll('[', '(').replaceAll(']', ')').trim();
+          final expTag = '[EXP|comp:${safeExp(_expComponentType)}|title:${safeExp(_expTitleController.text)}|method:${safeExp(_expTestMethod)}|sup:${safeExp(_expSupplierController.text)}|spec:${safeExp(_expSpecChargeController.text)}|res:${safeExp(_expMeasuredResultsController.text)}|verdict:${safeExp(_expVerdict)}]';
+          customRecordNotes = customRecordNotes.isEmpty ? expTag : '$customRecordNotes $expTag';
+        }
 
         // Individual or other test name
         final record = BallisticRecord(
@@ -4618,8 +4676,10 @@ class _EntryTabState extends State<EntryTab> {
       return;
     }
 
-    // Requirement 11: Block submission if a report for this lot, test, and caliber is already submitted
+    // Allow 2nd / 3rd / Nth test submission with explicit confirmation alert and required reason
     final String currentLot = _lotController.text.trim();
+    int repeatAttemptNo = 1;
+    String repeatAttemptReason = '';
     if (currentLot.isNotEmpty) {
       final existing = widget.records.where((r) {
         final matchesTest = r.testName.trim().toLowerCase() == _testName.trim().toLowerCase();
@@ -4630,37 +4690,176 @@ class _EntryTabState extends State<EntryTab> {
       }).toList();
 
       if (existing.isNotEmpty) {
-        final prevRecord = existing.first;
-        await showDialog<void>(
+        final nextNum = existing.length + 1;
+        String ordinal(int n) {
+          if (n % 100 >= 11 && n % 100 <= 13) return '${n}th';
+          switch (n % 10) {
+            case 1: return '${n}st';
+            case 2: return '${n}nd';
+            case 3: return '${n}rd';
+            default: return '${n}th';
+          }
+        }
+        final ordLabel = ordinal(nextNum);
+        final reasonCtrl = TextEditingController();
+        String? reasonError;
+
+        final String? confirmedReason = await showDialog<String>(
           context: context,
           barrierDismissible: false,
-          builder: (ctx) => AlertDialog(
-            backgroundColor: const Color(0xFF1E293B),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.0)),
-            title: Row(
-              children: const [
-                Icon(Icons.block_rounded, color: Color(0xFFEF4444), size: 24.0),
-                SizedBox(width: 8.0),
-                Text('Submission Blocked: Duplicate Report', style: TextStyle(color: Colors.white, fontSize: 15.0, fontWeight: FontWeight.bold)),
+          builder: (ctx) => StatefulBuilder(
+            builder: (ctx, setDlgState) => AlertDialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14.0),
+                side: const BorderSide(color: Color(0xFFF59E0B), width: 1.5),
+              ),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6.0),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(8.0),
+                    ),
+                    child: const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706), size: 22.0),
+                  ),
+                  const SizedBox(width: 10.0),
+                  Expanded(
+                    child: Text(
+                      'Confirm $ordLabel Test for "$currentLot"?',
+                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15.5, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 460,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${existing.length} previous "$_testName" report${existing.length == 1 ? "" : "s"} already exist for $_caliber (Lot/Hopper: $currentLot):',
+                      style: const TextStyle(color: Color(0xFF334155), fontSize: 12.5, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 8.0),
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 110),
+                      padding: const EdgeInsets.all(8.0),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8.0),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: existing.length,
+                        separatorBuilder: (_, __) => const Divider(height: 8, color: Color(0xFFE2E8F0)),
+                        itemBuilder: (_, i) {
+                          final ex = existing[i];
+                          final when = ex.testTime.isNotEmpty ? ex.testTime : ex.timestamp;
+                          return Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE0F2FE),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text('#${i + 1}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF0369A1))),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '$when · ${ex.operators} · ${ex.status}',
+                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12.0),
+                    const Text(
+                      'Reason for submitting repeat test *',
+                      style: TextStyle(color: Color(0xFF0F172A), fontSize: 12.0, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6.0),
+                    Wrap(
+                      spacing: 6.0,
+                      runSpacing: 4.0,
+                      children: const ['Verification', 'Barrel swap', 'Retest after adjustment', 'Re-sampling', 'Calibration check'].map((chip) => chip).toList().map((chip) {
+                        return ActionChip(
+                          label: Text(chip, style: const TextStyle(fontSize: 11.0, fontWeight: FontWeight.w600, color: Color(0xFF92400E))),
+                          backgroundColor: const Color(0xFFFFFBEB),
+                          side: const BorderSide(color: Color(0xFFFCD34D)),
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () {
+                            setDlgState(() {
+                              reasonCtrl.text = chip;
+                              reasonError = null;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 8.0),
+                    TextField(
+                      controller: reasonCtrl,
+                      autofocus: true,
+                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.0),
+                      decoration: InputDecoration(
+                        hintText: 'Enter short reason (e.g. Verification, Barrel swap)...',
+                        hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12.0),
+                        errorText: reasonError,
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 10.0),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8.0)),
+                      ),
+                      onChanged: (_) {
+                        if (reasonError != null) setDlgState(() => reasonError = null);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(null),
+                  child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.bold)),
+                ),
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.check_circle_outline_rounded, size: 16.0),
+                  label: Text('Confirm & Submit $ordLabel Test'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFD97706),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
+                  ),
+                  onPressed: () {
+                    final rText = reasonCtrl.text.trim();
+                    if (rText.isEmpty) {
+                      setDlgState(() => reasonError = 'Please enter a short reason for this repeat test.');
+                      return;
+                    }
+                    Navigator.of(ctx).pop(rText);
+                  },
+                ),
               ],
             ),
-            content: Text(
-              'A report for Lot "$currentLot" and Test "$_testName" ($_caliber) has already been submitted on ${prevRecord.testTime.isNotEmpty ? prevRecord.testTime : prevRecord.timestamp}.\n\nDuplicate report submission is blocked to avoid repeating reports for the same lot.',
-              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13.0, height: 1.4),
-            ),
-            actions: [
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFEF4444),
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('OK'),
-              ),
-            ],
           ),
         );
-        return;
+        reasonCtrl.dispose();
+        if (confirmedReason == null) {
+          return;
+        }
+        repeatAttemptNo = nextNum;
+        repeatAttemptReason = confirmedReason.replaceAll('|', '/').replaceAll('[', '(').replaceAll(']', ')');
       }
     }
 
@@ -4671,18 +4870,28 @@ class _EntryTabState extends State<EntryTab> {
     try {
       final refNum = await StorageService().getNextReferenceNumber();
       final assignedRefNo = 'REF:${refNum.toString().padLeft(2, '0')}';
-      final record = _buildCurrentRecord(refNo: assignedRefNo);
+      var record = _buildCurrentRecord(refNo: assignedRefNo);
+      if (repeatAttemptNo > 1) {
+        final attemptTag = '[ATTEMPT:$repeatAttemptNo|reason:$repeatAttemptReason]';
+        final mergedNotes = record.notes.trim().isEmpty ? attemptTag : '${record.notes.trim()} $attemptTag';
+        record = record.copyWith(notes: mergedNotes);
+      }
       await widget.onSubmit(record);
 
-      // Clear form on success
+      // Clear form on success (suppress autosave so reset never re-saves a stale draft)
+      _suppressAutoSave = true;
+      _autoSaveDebounce?.cancel();
+      _pendingSavedDraft = null;
       _attachmentName = '';
       _attachmentBase64 = '';
       _funcDefectItemCounts.clear();
       _operatorsController.text = widget.loggedInUser;
       _lotController.clear();
       _lotThreeDigitsController.clear();
+      _hopperThreeDigitsController.clear();
       final currentYearSuffix = (DateTime.now().year % 100).toString().padLeft(2, '0');
       _lotYearController.text = currentYearSuffix;
+      _hopperYearController.text = currentYearSuffix;
       _producedController.text = _getDefaultSampleSize(
         test: _testName,
         caliber: _caliber,
@@ -4691,7 +4900,14 @@ class _EntryTabState extends State<EntryTab> {
       ).toString();
       _primerInsertionDepthController.clear();
       _primerLotController.clear();
+      _selectedComponentPrimerLot = null;
+      _primerSupplier = '';
       _propellantSupplier = '';
+      _expTitleController.clear();
+      _expSupplierController.clear();
+      _expSpecChargeController.clear();
+      _expMeasuredResultsController.clear();
+      _expVerdict = 'Under Evaluation';
       _selectedComponentPropellantLot = null;
       _propellantLotController.clear();
       _propellantChargeController.clear();
@@ -4724,7 +4940,8 @@ class _EntryTabState extends State<EntryTab> {
       _mouthFastController.clear();
       _primerSlowController.clear();
       _primerFastController.clear();
-      _barrelSNController.text = _barrelSerialNumbers.isNotEmpty ? _barrelSerialNumbers.first : '';
+      _barrelSNController.clear();
+      _gp6SerialController.clear();
       _updateDefaultDistance();
       _meanXController.clear();
       _maxXController.clear();
@@ -4758,7 +4975,7 @@ class _EntryTabState extends State<EntryTab> {
       for (var c in _terminalVelocityRoundsControllers) {
         c.clear();
       }
-      _terminalBarrelSNController.text = _barrelSerialNumbers.isNotEmpty ? _barrelSerialNumbers.first : '';
+      _terminalBarrelSNController.clear();
       _terminalDistanceController.clear();
       _terminalHoleDiameterRounds.clear();
       _terminalSteelPenetrationRounds.clear();
@@ -4829,10 +5046,15 @@ class _EntryTabState extends State<EntryTab> {
       _primerSDController.clear();
       _primerHbarPlus5SController.clear();
       _primerHbarMinus2SController.clear();
+      _primerAlpha3Controller.clear();
+      _primerEmaxController.clear();
+      _primerEminController.clear();
       _primerMisfiresCountController.text = '0';
 
       _autoSaveDebounce?.cancel();
+      await _storageService.clearFormDraft(scope: _draftScope);
       await _storageService.clearFormDraft();
+      _suppressAutoSave = false;
 
       _autoGenerateTime(force: true);
       if (_testName == 'Waterproof Test') {
@@ -5289,15 +5511,15 @@ class _EntryTabState extends State<EntryTab> {
         count++;
       }
 
-      final sensor1 = getVal('epvat_sensor1', 'epvatSensor1', 'transducer1', 'transducer_1', 'gp6Serial', 'gp6_serial', 'sensor1')?.toString().trim();
+      final sensor1 = getVal('epvat_sensor1', 'epvatSensor1', 'transducer1', 'transducer_1', 'sensor1')?.toString().trim();
       if (sensor1 != null && sensor1.isNotEmpty) {
         _epvatSensor1Controller.text = sensor1;
-        _gp6SerialController.text = sensor1;
         count++;
       }
-      final sensor2 = getVal('epvat_sensor2', 'epvatSensor2', 'transducer2', 'transducer_2', 'sensor2')?.toString().trim();
+      final sensor2 = getVal('epvat_sensor2', 'epvatSensor2', 'transducer2', 'transducer_2', 'gp6Serial', 'gp6_serial', 'sensor2')?.toString().trim();
       if (sensor2 != null && sensor2.isNotEmpty) {
         _epvatSensor2Controller.text = sensor2;
+        _gp6SerialController.text = sensor2;
         count++;
       }
 
@@ -5742,6 +5964,46 @@ class _EntryTabState extends State<EntryTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_pendingSavedDraft != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10.0),
+                padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 8.0),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10.0),
+                  border: Border.all(color: const Color(0xFFFCD34D)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.restore_rounded, color: Color(0xFFD97706), size: 18.0),
+                    const SizedBox(width: 10.0),
+                    Expanded(
+                      child: Text(
+                        'Unsaved draft found from your last session'
+                        '${((_pendingSavedDraft!['lot'] ?? _pendingSavedDraft!['lotThreeDigits'] ?? _pendingSavedDraft!['hopperThreeDigits'] ?? '').toString().trim().isNotEmpty) ? ' (Lot/Hopper: ${(_pendingSavedDraft!['lot'] ?? _pendingSavedDraft!['lotThreeDigits'] ?? _pendingSavedDraft!['hopperThreeDigits']).toString().trim()})' : ''}. '
+                        'Form started fresh—restore draft or discard it?',
+                        style: const TextStyle(color: Color(0xFF92400E), fontSize: 12.0, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _discardPendingDraft,
+                      child: const Text('Discard', style: TextStyle(color: Color(0xFF64748B), fontSize: 12.0, fontWeight: FontWeight.bold)),
+                    ),
+                    const SizedBox(width: 4.0),
+                    ElevatedButton(
+                      onPressed: _restorePendingDraft,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFD97706),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('Restore Draft', style: TextStyle(fontSize: 12.0, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              ),
             // Modern Executive Log Entry Header
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -6076,7 +6338,7 @@ class _EntryTabState extends State<EntryTab> {
                           : (widget.currentModule == 'Component Test'
                               ? (_testName == 'Primer Sensitivity Test'
                                   ? 'Primer Lot No.'
-                                  : (_isAccuracyOrBullet ? 'Lot of Shipment' : 'Propellant Lot No.'))
+                                  : (_testName == 'Component Experiment' ? 'Experiment ID / Trial Ref' : (_isAccuracyOrBullet ? 'Lot of Shipment' : 'Propellant Lot No.')))
                               : 'Hopper No.'),
                       isRequired: true,
                       child: _buildLotNoField(focusNode: _lotFocusNode),
@@ -10137,7 +10399,7 @@ class _EntryTabState extends State<EntryTab> {
         decoration: InputDecoration(
           hintText: isPrimer
               ? 'Enter Primer Lot (e.g. CBC-26-01)'
-              : (isAccuracy ? 'Enter Lot of Shipment' : 'Enter Propellant Lot (e.g. 90124)'),
+              : (_testName == 'Component Experiment' ? 'e.g. EXP-2026-001' : (isAccuracy ? 'Enter Lot of Shipment' : 'Enter Propellant Lot (e.g. 90124)')),
           hintStyle: const TextStyle(color: Color(0xFF6495BF), fontSize: 12.0),
           filled: true,
           isDense: true,
@@ -10159,7 +10421,7 @@ class _EntryTabState extends State<EntryTab> {
           if (v == null || v.trim().isEmpty) {
             return isPrimer
                 ? 'Please enter Primer Lot'
-                : (isAccuracy ? 'Please enter Lot of Shipment' : 'Please enter Propellant Lot');
+                : (_testName == 'Component Experiment' ? 'Please enter Experiment ID' : (isAccuracy ? 'Please enter Lot of Shipment' : 'Please enter Propellant Lot'));
           }
           return null;
         },
@@ -12146,13 +12408,37 @@ class _EntryTabState extends State<EntryTab> {
                   const SizedBox(width: 8.0),
                   Expanded(
                     child: Text(
-                      'Lot Acceptance Module: Primer Sensitivity metrics are synchronized automatically from Component Primer Lot (${_selectedComponentPrimerLot ?? _primerLotController.text}) and locked against manual changes.',
+                      (_selectedComponentPrimerLot ?? _primerLotController.text).trim().isEmpty
+                          ? 'Lot Acceptance Module: Select a Primer Supplier and Component Primer Lot above to auto-fill all sensitivity results.'
+                          : 'Lot Acceptance Module: Primer Sensitivity metrics are synchronized automatically from Component Primer Lot (${_selectedComponentPrimerLot ?? _primerLotController.text}) and locked against manual changes.',
                       style: const TextStyle(color: Color(0xFF0284C7), fontSize: 11.0, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
               ),
             ),
+            if (_primerHbarController.text.trim().isNotEmpty || _primerHbarPlus5SController.text.trim().isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8.0),
+                padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(8.0),
+                  border: Border.all(color: const Color(0xFF6EE7B7)),
+                ),
+                child: Wrap(
+                  spacing: 16.0,
+                  runSpacing: 6.0,
+                  children: [
+                    Text('H̄: ${_primerHbarController.text.trim().isEmpty ? "-" : "${_primerHbarController.text.trim()} mm"}', style: const TextStyle(color: Color(0xFF065F46), fontSize: 12.0, fontWeight: FontWeight.bold)),
+                    Text('SD (S): ${_primerSDController.text.trim().isEmpty ? "-" : "${_primerSDController.text.trim()} mm"}', style: const TextStyle(color: Color(0xFF065F46), fontSize: 12.0, fontWeight: FontWeight.bold)),
+                    Text('All-Fire (H̄+5S): ${_primerHbarPlus5SController.text.trim().isEmpty ? "-" : "${_primerHbarPlus5SController.text.trim()} mm"}', style: const TextStyle(color: Color(0xFF0369A1), fontSize: 12.0, fontWeight: FontWeight.bold)),
+                    Text('No-Fire (H̄-2S): ${_primerHbarMinus2SController.text.trim().isEmpty ? "-" : "${_primerHbarMinus2SController.text.trim()} mm"}', style: const TextStyle(color: Color(0xFF0369A1), fontSize: 12.0, fontWeight: FontWeight.bold)),
+                    Text('Qty: ${_producedController.text.trim().isEmpty ? "-" : _producedController.text.trim()} rds', style: const TextStyle(color: Color(0xFF334155), fontSize: 12.0, fontWeight: FontWeight.w700)),
+                    Text('Misfires: ${_primerMisfiresCountController.text.trim().isEmpty ? "0" : _primerMisfiresCountController.text.trim()}', style: const TextStyle(color: Color(0xFFB45309), fontSize: 12.0, fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
           ],
 
           // 1. Drop Table Section matching laboratory test report
@@ -12284,20 +12570,23 @@ class _EntryTabState extends State<EntryTab> {
                   ),
                   child: Row(
                     children: [
-                      Text(
-                        'Total Tested: $totalTested',
-                        style: const TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 11.5),
-                      ),
-                      const SizedBox(width: 16.0),
-                      Text(
-                        'Total Fires: $totalF',
-                        style: const TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold, fontSize: 11.5),
-                      ),
-                      const SizedBox(width: 16.0),
-                      Text(
-                        'Total Misfires: $totalM',
-                        style: const TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.bold, fontSize: 11.5),
-                      ),
+                      Builder(builder: (_) {
+                        final int syncedProd = int.tryParse(_producedController.text.trim()) ?? 0;
+                        final int syncedMis = int.tryParse(_primerMisfiresCountController.text.trim()) ?? 0;
+                        final int dispTested = totalTested > 0 ? totalTested : (isLotPrimerLocked ? syncedProd : 0);
+                        final int dispMisfires = totalTested > 0 ? totalM : (isLotPrimerLocked ? syncedMis : 0);
+                        final int dispFires = totalTested > 0 ? totalF : (isLotPrimerLocked && dispTested >= dispMisfires ? (dispTested - dispMisfires) : 0);
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Total Tested: $dispTested', style: const TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 11.5)),
+                            const SizedBox(width: 16.0),
+                            Text('Total Fires: $dispFires', style: const TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold, fontSize: 11.5)),
+                            const SizedBox(width: 16.0),
+                            Text('Total Misfires: $dispMisfires', style: const TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.bold, fontSize: 11.5)),
+                          ],
+                        );
+                      }),
                     ],
                   ),
                 ),
@@ -12755,10 +13044,12 @@ class _EntryTabState extends State<EntryTab> {
             children: [
               _buildDropdownField(
                 focusNode: _barrelFocusNode,
-                value: _barrelSNController.text,
+                value: _accuracyBarrels.contains(_barrelSNController.text.trim()) ? _barrelSNController.text.trim() : '',
                 items: _accuracyBarrels,
                 allowEmpty: true,
-                hintText: 'Select Barrel S.N...',
+                hintText: _caliber.trim().isEmpty
+                    ? 'Select Caliber first...'
+                    : (_accuracyBarrels.isEmpty ? 'No barrels for this caliber' : 'Select Barrel S.N...'),
                 onChanged: (v) {
                   if (v != null) {
                     setState(() => _barrelSNController.text = v);
@@ -12942,14 +13233,14 @@ class _EntryTabState extends State<EntryTab> {
               child: _isAdmin
                   ? _buildTextField(
                       controller: _propellantCodeController,
-                      hint: 'Code',
+                      hint: _propellantSupplier.trim().isEmpty ? 'Select Supplier first...' : 'Code',
                     )
                   : _buildDropdownField(
                       value: _currentSupplierPropellantCodes.contains(_propellantCodeController.text.trim())
                           ? _propellantCodeController.text.trim()
                           : null,
                       allowEmpty: true,
-                      hintText: 'Select Code...',
+                      hintText: _propellantSupplier.trim().isEmpty ? 'Select Supplier first...' : 'Select Code...',
                       items: _currentSupplierPropellantCodes,
                       onChanged: (v) {
                         if (v != null && v != 'Other') {
@@ -13019,14 +13310,8 @@ class _EntryTabState extends State<EntryTab> {
                       setState(() {
                         _primerSupplier = v;
                         _epvatAdminPrimerSupplierController.text = v;
-                        final subLots = _getPrimerLotsForCaliberAndSupplier(_caliber, v);
-                        if (subLots.isNotEmpty) {
-                          _selectedComponentPrimerLot = subLots.first;
-                          _primerLotController.text = subLots.first;
-                        } else {
-                          _selectedComponentPrimerLot = '';
-                          _primerLotController.clear();
-                        }
+                        _selectedComponentPrimerLot = null;
+                        _primerLotController.clear();
                       });
                     },
                   );
@@ -13039,13 +13324,16 @@ class _EntryTabState extends State<EntryTab> {
               isRequired: true,
               child: Builder(
                 builder: (context) {
-                  final lots = _getPrimerLotsForCaliberAndSupplier(_caliber, _primerSupplier);
-                  final dropdownItems = [...lots, '[+ Add Custom Lot]'];
+                  final hasSup = _primerSupplier.trim().isNotEmpty;
+                  final lots = hasSup ? _getPrimerLotsForCaliberAndSupplier(_caliber, _primerSupplier) : <String>[];
+                  final dropdownItems = hasSup ? [...lots, '[+ Add Custom Lot]'] : <String>[];
                   return _buildDropdownField(
-                    value: _primerLotController.text.trim(),
+                    value: dropdownItems.contains(_primerLotController.text.trim()) ? _primerLotController.text.trim() : '',
                     items: dropdownItems,
                     allowEmpty: true,
-                    hintText: 'Select Primer Lot...',
+                    hintText: hasSup
+                        ? (lots.isEmpty ? 'No Component Primer Lots' : 'Select Primer Lot...')
+                        : 'Select Primer Supplier first...',
                     onChanged: (v) {
                       if (v == null) return;
                       if (v == '[+ Add Custom Lot]') {
@@ -13076,10 +13364,12 @@ class _EntryTabState extends State<EntryTab> {
                 children: [
                   _buildDropdownField(
                     focusNode: _barrelFocusNode,
-                    value: _barrelSNController.text,
+                    value: _epvatBarrels.contains(_barrelSNController.text.trim()) ? _barrelSNController.text.trim() : '',
                     items: _epvatBarrels,
                     allowEmpty: true,
-                    hintText: 'Select Barrel S.N...',
+                    hintText: _caliber.trim().isEmpty
+                        ? 'Select Caliber first...'
+                        : (_epvatBarrels.isEmpty ? 'No barrels for this caliber' : 'Select Barrel S.N...'),
                     onChanged: (v) {
                       if (v != null) {
                         setState(() => _barrelSNController.text = v);
@@ -13323,10 +13613,15 @@ class _EntryTabState extends State<EntryTab> {
 
   void _syncPrimerSensitivityMetrics(BallisticRecord match) {
     _primerLotController.text = match.primerLot.isNotEmpty ? match.primerLot : match.lotNo;
-    _primerSupplier = match.primerSupplier;
+    _primerSupplier = _normalizePrimerSupplierName(match.primerSupplier) == 'unis "ginex"'
+        ? 'UNIS "GINEX"'
+        : match.primerSupplier.trim();
     _primerInsertionDepthController.text = match.primerInsertionDepth;
-    if (match.primerHbar.isNotEmpty) _primerHbarController.text = match.primerHbar;
-    if (match.primerSD.isNotEmpty) _primerSDController.text = match.primerSD;
+    _primerHbarController.text = match.primerHbar;
+    _primerSDController.text = match.primerSD;
+    _primerAlpha3Controller.text = match.primerAlpha3;
+    _primerEmaxController.text = match.primerEmax;
+    _primerEminController.text = match.primerEmin;
     if (match.primerAllFireH.isNotEmpty) {
       _primerHbarPlus5SController.text = match.primerAllFireH;
     } else {
@@ -13334,6 +13629,8 @@ class _EntryTabState extends State<EntryTab> {
       final s = double.tryParse(_primerSDController.text.trim());
       if (h != null && s != null) {
         _primerHbarPlus5SController.text = (h + 5 * s).toStringAsFixed(2);
+      } else {
+        _primerHbarPlus5SController.clear();
       }
     }
     if (match.primerNoFireH.isNotEmpty) {
@@ -13343,6 +13640,17 @@ class _EntryTabState extends State<EntryTab> {
       final s = double.tryParse(_primerSDController.text.trim());
       if (h != null && s != null) {
         _primerHbarMinus2SController.text = (h - 2 * s).toStringAsFixed(2);
+      } else {
+        _primerHbarMinus2SController.clear();
+      }
+    }
+    if (match.primerDropTable.trim().isNotEmpty) {
+      _loadPrimerDropTableFromJson(match.primerDropTable);
+    } else {
+      for (final row in _primerDropTableRows) {
+        row.f.clear();
+        row.m.clear();
+        row.pi.clear();
       }
     }
     if (match.produced > 0) _producedController.text = match.produced.toString();
@@ -13358,6 +13666,14 @@ class _EntryTabState extends State<EntryTab> {
     _primerSDController.clear();
     _primerHbarPlus5SController.clear();
     _primerHbarMinus2SController.clear();
+    _primerAlpha3Controller.clear();
+    _primerEmaxController.clear();
+    _primerEminController.clear();
+    for (final row in _primerDropTableRows) {
+      row.f.clear();
+      row.m.clear();
+      row.pi.clear();
+    }
     _producedController.clear();
     _primerMisfiresCountController.clear();
     _notesController.clear();
@@ -13366,6 +13682,10 @@ class _EntryTabState extends State<EntryTab> {
   Widget _buildComponentAndPrimerFieldsCard() {
     final bool isComponent = widget.currentModule == 'Component Test';
     final bool isLotAcceptance = widget.currentModule == 'Lot Acceptance Test';
+
+    if (isComponent && _testName == 'Component Experiment') {
+      return _buildComponentExperimentCard();
+    }
 
     if (isComponent && _isAccuracyOrBullet) {
       return _buildComponentBulletAccuracyCard();
@@ -13622,7 +13942,7 @@ class _EntryTabState extends State<EntryTab> {
                           ? _propellantCodeController.text.trim()
                           : null,
                       allowEmpty: true,
-                      hintText: 'Select Code...',
+                      hintText: _propellantSupplier.trim().isEmpty ? 'Select Supplier first...' : 'Select Code...',
                       items: _currentSupplierPropellantCodes,
                       onChanged: (v) {
                         if (v != null) {
@@ -13677,36 +13997,33 @@ class _EntryTabState extends State<EntryTab> {
     }
 
     if (isLotAcceptance && _testName == 'Primer Sensitivity Test') {
-      final allAvailablePrimerRecords = [
-        ...widget.componentPrimerRecords,
-        ...widget.records.where((r) => r.testName.toLowerCase().contains('primer') || r.primerLot.isNotEmpty),
-      ];
-      final matchingRecords = allAvailablePrimerRecords
-          .where((r) => _isSameCaliberFamily(r.caliber, _caliber))
+      final matchingRecords = widget.componentPrimerRecords
+          .where((r) => r.testName.toLowerCase().contains('primer') && _isSameCaliberFamily(r.caliber, _caliber))
           .toList();
 
-      // Collect suppliers that actually have records submitted for this caliber family
       final availableSuppliers = matchingRecords
-          .map((r) => r.primerSupplier.trim())
+          .map((r) => _normalizePrimerSupplierName(r.primerSupplier) == 'unis "ginex"'
+              ? 'UNIS "GINEX"'
+              : r.primerSupplier.trim())
           .where((s) => s.isNotEmpty)
           .toSet()
           .toList()
         ..sort();
 
-      final supplierOptions = ['All Suppliers', ...availableSuppliers];
-      final currentSupplier = supplierOptions.contains(_primerSupplier)
-          ? _primerSupplier
-          : 'All Suppliers';
+      final currentSupplier = availableSuppliers.firstWhere(
+        (s) => _normalizePrimerSupplierName(s) == _normalizePrimerSupplierName(_primerSupplier),
+        orElse: () => '',
+      );
 
-      final recordsForSupplier = (currentSupplier == 'All Suppliers' || currentSupplier.isEmpty)
-          ? matchingRecords
-          : matchingRecords.where((r) => r.primerSupplier.trim().toLowerCase() == currentSupplier.trim().toLowerCase()).toList();
-      final targetRecords = recordsForSupplier.isNotEmpty ? recordsForSupplier : matchingRecords;
+      final targetRecords = currentSupplier.isEmpty
+          ? <BallisticRecord>[]
+          : matchingRecords
+              .where((r) => _normalizePrimerSupplierName(r.primerSupplier) == _normalizePrimerSupplierName(currentSupplier))
+              .toList();
 
       final lotOptions = targetRecords
-          .map((r) => r.primerLot.isNotEmpty ? r.primerLot : (r.lotNo.isNotEmpty ? r.lotNo : r.lotNumber))
-          .where((l) => l.trim().isNotEmpty)
-          .map((l) => l.trim())
+          .map((r) => r.primerLot.trim().isNotEmpty ? r.primerLot.trim() : r.lotNo.trim())
+          .where((l) => l.isNotEmpty)
           .toSet()
           .toList()
         ..sort();
@@ -13738,7 +14055,7 @@ class _EntryTabState extends State<EntryTab> {
               style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12.0),
             ),
             const SizedBox(height: 14.0),
-            if (lotOptions.isEmpty)
+            if (matchingRecords.isEmpty)
               Container(
                 padding: const EdgeInsets.all(12.0),
                 decoration: BoxDecoration(
@@ -13752,7 +14069,7 @@ class _EntryTabState extends State<EntryTab> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'No submitted Primer lots found in Component Test for caliber "$_caliber". You can submit one in the Component Test module or enter primer lot details manually.',
+                        'No submitted Primer lots found in Component Test for caliber "$_caliber". Please submit the Primer Sensitivity Test in the Component Test module first.',
                         style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 12.0),
                       ),
                     ),
@@ -13764,29 +14081,18 @@ class _EntryTabState extends State<EntryTab> {
                 _buildFlexibleField(
                   flex: 1,
                   label: 'Primer Supplier',
-                  isRequired: false,
+                  isRequired: true,
                   child: _buildDropdownField(
-                    value: currentSupplier,
-                    items: supplierOptions,
+                    value: currentSupplier.isNotEmpty ? currentSupplier : null,
+                    items: availableSuppliers,
+                    allowEmpty: true,
+                    hintText: 'Select Primer Supplier...',
                     onChanged: (v) {
-                      if (v != null) {
-                        setState(() {
-                          _primerSupplier = v;
-                          final recs = (v == 'All Suppliers' || v.isEmpty)
-                              ? matchingRecords
-                              : matchingRecords.where((r) => r.primerSupplier.trim().toLowerCase() == v.trim().toLowerCase()).toList();
-                          final newLots = (recs.isNotEmpty ? recs : matchingRecords)
-                              .map((r) => r.primerLot.isNotEmpty ? r.primerLot : (r.lotNo.isNotEmpty ? r.lotNo : r.lotNumber))
-                              .where((l) => l.trim().isNotEmpty)
-                              .map((l) => l.trim())
-                              .toSet()
-                              .toList();
-                          if (_selectedComponentPrimerLot != null && !newLots.contains(_selectedComponentPrimerLot)) {
-                            _selectedComponentPrimerLot = null;
-                            _clearPrimerFields();
-                          }
-                        });
-                      }
+                      setState(() {
+                        _primerSupplier = (v ?? '').trim();
+                        _selectedComponentPrimerLot = null;
+                        _clearPrimerFields();
+                      });
                     },
                   ),
                 ),
@@ -13800,15 +14106,17 @@ class _EntryTabState extends State<EntryTab> {
                         : null,
                     items: lotOptions,
                     allowEmpty: true,
-                    hintText: lotOptions.isEmpty
-                        ? '-- No Primer Lots Found --'
-                        : '-- Select Primer Lot (${lotOptions.length} Available) --',
+                    hintText: currentSupplier.isEmpty
+                        ? 'Select Primer Supplier first...'
+                        : (lotOptions.isEmpty
+                            ? '-- No Component Primer Lots Found --'
+                            : '-- Select Primer Lot (${lotOptions.length} Available) --'),
                     onChanged: (v) {
-                      if (v != null && v.isNotEmpty) {
+                      if (v != null && v.isNotEmpty && targetRecords.isNotEmpty) {
                         setState(() {
                           _selectedComponentPrimerLot = v;
                           final match = targetRecords.firstWhere(
-                            (r) => (r.primerLot.isNotEmpty ? r.primerLot : (r.lotNo.isNotEmpty ? r.lotNo : r.lotNumber)).trim() == v.trim(),
+                            (r) => (r.primerLot.trim().isNotEmpty ? r.primerLot.trim() : r.lotNo.trim()) == v.trim(),
                             orElse: () => targetRecords.first,
                           );
                           _syncPrimerSensitivityMetrics(match);
@@ -14062,6 +14370,128 @@ class _EntryTabState extends State<EntryTab> {
               ),
             ),
           ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComponentExperimentCard() {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16.0),
+      padding: const EdgeInsets.all(16.0),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(10.0),
+        border: Border.all(color: const Color(0xFF8B5CF6).withOpacity(0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: const [
+              Icon(Icons.science_rounded, color: Color(0xFFA78BFA), size: 20.0),
+              SizedBox(width: 8.0),
+              Text(
+                'Component Experiment & Trial Parameters',
+                style: TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.bold),
+              ),
+              Spacer(),
+              Text(
+                'New Component R&D Trial',
+                style: TextStyle(color: Color(0xFFC4B5FD), fontSize: 11.0, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12.0),
+          _buildFormRow([
+            _buildFlexibleField(
+              flex: 1,
+              label: 'Component Under Test',
+              isRequired: true,
+              child: _buildDropdownField(
+                value: _expComponentType,
+                items: const ['Bullet', 'Primer', 'Propellant', 'Cartridge Case', 'Complete Assembly', 'Other'],
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() => _expComponentType = v);
+                    _scheduleAutoSave();
+                  }
+                },
+              ),
+            ),
+            _buildFlexibleField(
+              flex: 1,
+              label: 'Test Method Evaluated',
+              isRequired: true,
+              child: _buildDropdownField(
+                value: _expTestMethod,
+                items: const ['Accuracy', 'EPVAT (Pressure/Velocity)', 'Primer Sensitivity', 'Extraction Force', 'Function', 'Waterproof', 'General / Custom'],
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() => _expTestMethod = v);
+                    _scheduleAutoSave();
+                  }
+                },
+              ),
+            ),
+            _buildFlexibleField(
+              flex: 1,
+              label: 'Trial Decision / Outcome',
+              isRequired: true,
+              child: _buildDropdownField(
+                value: _expVerdict,
+                items: const ['Under Evaluation', 'Promising / Adopt', 'Needs Further Trial', 'Not Suitable'],
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() => _expVerdict = v);
+                    _scheduleAutoSave();
+                  }
+                },
+              ),
+            ),
+          ]),
+          const SizedBox(height: 10.0),
+          _buildFormRow([
+            _buildFlexibleField(
+              flex: 2,
+              label: 'Experiment Title / Objective',
+              isRequired: true,
+              child: _buildTextField(
+                controller: _expTitleController,
+                hint: 'e.g., New Lapua 69gr bullet trial at 1.48g charge',
+                onChanged: (_) => _scheduleAutoSave(),
+              ),
+            ),
+            _buildFlexibleField(
+              flex: 1,
+              label: 'Supplier / Source',
+              child: _buildTextField(
+                controller: _expSupplierController,
+                hint: 'e.g., Lapua, Sierra, Explosia',
+                onChanged: (_) => _scheduleAutoSave(),
+              ),
+            ),
+            _buildFlexibleField(
+              flex: 1,
+              label: 'Spec / Charge / Lot Details',
+              child: _buildTextField(
+                controller: _expSpecChargeController,
+                hint: 'e.g., 69gr · 1.48g D073-03',
+                onChanged: (_) => _scheduleAutoSave(),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 10.0),
+          _buildFlexibleField(
+            flex: 1,
+            label: 'Key Measured Results Summary',
+            isRequired: true,
+            child: _buildTextField(
+              controller: _expMeasuredResultsController,
+              hint: 'e.g., SD X: 24.5 mm, SD Y: 28.1 mm, Mean Vel: 912 m/s, P1: 3580 bar',
+              onChanged: (_) => _scheduleAutoSave(),
+            ),
+          ),
         ],
       ),
     );

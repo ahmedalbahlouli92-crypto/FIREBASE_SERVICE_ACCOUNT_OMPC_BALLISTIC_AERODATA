@@ -19,17 +19,26 @@ function getGitHubToken() {
 const GITHUB_TOKEN = getGitHubToken();
 const OWNER = 'ahmedalbahlouli92-crypto';
 const REPO = 'FIREBASE_SERVICE_ACCOUNT_OMPC_BALLISTIC_AERODATA';
-const TAG_NAME = 'v2.0.19';
-const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.19 (Certificate Larger Crisp Typography & Bullet Component Persistence Fix)';
-const BODY = `## OMPC Ballistic AeroData v2.0.19
+const TAG_NAME = 'v2.0.20';
+const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.20 (Primer Auto-Fill, Transducer 1/2 Mapping, Caliber Barrels, Repeat Test Alerts, Component Experiments & 5-Tab Control Center)';
+const BODY = `## OMPC Ballistic AeroData v2.0.20
 
 ### Key Fixes & Enhancements:
-1. **Final Lot Acceptance Certificate - True Larger Font & Full A4 Page Fill**:
-   - Fixed horizontal table overflow (added table-layout: fixed, explicit colgroup widths, safe text wrapping, and two-line Terminal Effect requirements) that previously caused Chrome PDF print to auto-shrink the entire certificate by ~21%.
-   - Upgraded typography across HTML/PDF and Word (.doc) to crisp 9.8pt-10.2pt body text, 15.5pt title, and compact corporate header while staying strictly on 1 single full A4 page.
-2. **Component Test - Permanent Bullet Test Persistence in Supabase**:
-   - Sanitized Supabase writes upfront to strip 14 columns absent from the live ballistic_records schema and encode bullet metadata (Supplier, Grain Size, Sample Loading Method, Received Date) into a clean [BULLET|...] notes tag.
-   - Automatically decodes bullet metadata back on load/sync and hides internal tags from printed remarks so Bullet component tests save permanently on the first attempt.
+1. **Lot Acceptance & EPVAT Primer Lot Filtering + Auto-Fill**:
+   - Primer lot dropdowns strictly pull ONLY from Component Test Primer Sensitivity records and stay empty until Primer Supplier is selected.
+   - Selecting a Component Primer Lot auto-fills all sensitivity metrics (H-bar, SD, All-Fire, No-Fire, Alpha3, Emax, Emin, Qty, Misfires, Depth, Drop Table) with a synchronized summary banner and full Supabase persistence.
+2. **Clean Session Startup (No Stuck Drafts)**:
+   - Fixed scoped draft clearing on submit and replaced silent auto-restore with a clean form + optional Restore/Discard unsaved draft banner.
+3. **GP6 (1) Chamber & GP6 (2) Port Auto-Extraction**:
+   - Transducer 1 now extracts strictly into GP6 (1) Chamber and Transducer 2 into GP6 (2) Port.
+4. **Strict Supplier & Caliber Filtering**:
+   - EPVAT Propellant Code stays empty until Supplier is selected; Accuracy & EPVAT Barrel S.N. stay empty by default and list only barrels registered for the selected Caliber.
+5. **2nd / 3rd / Nth Test Confirmation Alert & Inspection Log Badges**:
+   - Submitting a repeat test for the same Lot/Hopper opens an amber confirmation dialog requiring a short reason note and displays color-coded 2nd Test / 3rd Test badges with reason tooltips in Inspection Logs.
+6. **Component Experiment (R&D Trials)**:
+   - Added Component Experiment as a 4th test type inside Component Test with Component Type, Objective, Test Method, Supplier/Spec, Measured Results, and Verdict tracking.
+7. **Modern 5-Tab Lab Control & Settings Workspace**:
+   - Reorganized Controls into 5 clean tabs (Equipment & Fleet, Specs & Rules, Certificates & Lots, Personnel & Access, System & Diagnostics) with live asset count pills and instant cross-category search.
 `;
 
 function request(options, postData) {
@@ -139,7 +148,7 @@ async function main() {
     { name: 'OMPC_Ballistic_AeroData.exe', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.exe' },
     { name: 'OMPC_Ballistic_AeroData_Portable.zip', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_Portable.zip' },
     { name: 'Force_Unlock_All.bat', path: 'C:\\Users\\user\\Desktop\\Force_Unlock_All.bat' },
-    { name: 'OMPC_Ballistic_AeroData_v2.0.19.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.19.apk' },
+    { name: 'OMPC_Ballistic_AeroData_v2.0.20.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.20.apk' },
     { name: 'OMPC_Ballistic_AeroData.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.apk' },
     { name: 'supabase_tables_setup.sql', path: path.join(__dirname, '..', 'supabase_tables_setup.sql') }
   ];

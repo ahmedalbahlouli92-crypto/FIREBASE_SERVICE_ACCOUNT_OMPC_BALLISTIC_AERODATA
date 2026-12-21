@@ -15,6 +15,7 @@ class TestTypeVisuals {
     if (t.contains('terminal')) return 'Terminal';
     if (t.contains('firing rate') || t.contains('cyclic')) return 'Cyclic Rate';
     if (t.contains('propellant')) return 'Propellant';
+    if (t.contains('experiment')) return 'Experiment';
     if (t.contains('bullet')) return 'Bullet';
     return raw.trim().isEmpty ? 'Other' : raw.trim();
   }
@@ -31,6 +32,8 @@ class TestTypeVisuals {
     if (t.contains('terminal')) return const Color(0xFFDC2626);
     if (t.contains('firing rate') || t.contains('cyclic')) return const Color(0xFF2563EB);
     if (t.contains('propellant')) return const Color(0xFF059669);
+    if (t.contains('experiment')) return const Color(0xFF7C3AED);
+    if (t.contains('bullet')) return const Color(0xFF0284C7);
     return const Color(0xFF475569);
   }
 }

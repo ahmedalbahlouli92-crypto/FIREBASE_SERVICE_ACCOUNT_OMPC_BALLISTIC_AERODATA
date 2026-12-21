@@ -1827,16 +1827,19 @@ class _MainShellState extends State<MainShell> {
   String _selectedEpvatBarrelCaliber = '5.56x45 SS109';
   String _selectedAccuracyBarrelCaliber = '5.56x45 SS109';
 
-  // Collapsible control module sections (default collapsed so all fit on one page)
-  bool _isWorkspaceCardExpanded = false;
-  bool _isDiagnosticsCardExpanded = false;
-  bool _isPersonnelCardExpanded = false;
-  bool _isPermissionsCardExpanded = false;
-  bool _isEquipmentCardExpanded = false;
-  bool _isCaliberCardExpanded = false;
-  bool _isSamplingLocationsCardExpanded = false;
-  bool _isRulesCardExpanded = false; // Collapsed by default as requested; admin will open it
-  bool _isLotAcceptanceRequiredTestsCardExpanded = false;
+  // Modern 5-Tab Control Workspace state
+  int _selectedControlCategory = 0;
+  final TextEditingController _controlSearchController = TextEditingController();
+  String _controlSearchQuery = '';
+  bool _isWorkspaceCardExpanded = true;
+  bool _isDiagnosticsCardExpanded = true;
+  bool _isPersonnelCardExpanded = true;
+  bool _isPermissionsCardExpanded = true;
+  bool _isEquipmentCardExpanded = true;
+  bool _isCaliberCardExpanded = true;
+  bool _isSamplingLocationsCardExpanded = true;
+  bool _isRulesCardExpanded = true;
+  bool _isLotAcceptanceRequiredTestsCardExpanded = true;
   String _selectedReqTestCaliber = '5.56x45 SS109';
 
   // Report submission real-time alerting & audio chime tracking
@@ -2203,6 +2206,7 @@ class _MainShellState extends State<MainShell> {
     _certTechnicianNameCtrl.dispose();
     _certSupervisorNameCtrl.dispose();
     _certManagerNameCtrl.dispose();
+    _controlSearchController.dispose();
     _certWpSampleCtrl.dispose();
     _certWpReqCtrl.dispose();
     _certExtSampleCtrl.dispose();
@@ -4747,135 +4751,374 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  // 4. CONTROL PANEL TAB WIDGET
+  // 4. CONTROL PANEL TAB WIDGET — Modern 5-Tab Categorized Control Workspace
   Widget _buildControlPanelTab() {
     final isDesktop = !kIsWeb && (Platform.isWindows || Platform.isMacOS);
+    final bool isAdmin = _currentUserRole == UserRole.admin;
+    final bool canManageRules = isAdmin || _hasPermission('can_manage_rules');
+
+    // Compute live quick-inventory metrics for category tab badges
+    final int accBarrelsCount = (_adminRules['accuracy_barrels'] as List? ?? []).length;
+    final int epvBarrelsCount = (_adminRules['epvat_barrels'] as List? ?? []).length;
+    final int gp6Count = (_adminRules['gp6_transducers'] as List? ?? _adminRules['gp6_serials'] as List? ?? []).length;
+    final int weaponsCount = (_adminRules['weapons'] as List? ?? []).length;
+    final int fleetTotal = accBarrelsCount + epvBarrelsCount + gp6Count + weaponsCount;
+    final int calibersCount = (_adminRules['calibers_list'] as List? ?? []).length;
+    final int usersCount = _operators.length;
+
+    final List<Map<String, dynamic>> categories = [
+      if (isAdmin)
+        {
+          'id': 0,
+          'label': 'Equipment & Fleet',
+          'icon': Icons.precision_manufacturing_rounded,
+          'accent': const Color(0xFF0284C7),
+          'badge': '$fleetTotal',
+          'subtitle': 'Barrels by caliber, GP6 transducers, weapons fleet & suppliers',
+        },
+      if (canManageRules)
+        {
+          'id': 1,
+          'label': 'Specs & Rules',
+          'icon': Icons.rule_folder_rounded,
+          'accent': const Color(0xFF7C3AED),
+          'badge': '$calibersCount',
+          'subtitle': 'Caliber catalog, sampling locations, test limits & EPVAT formulas',
+        },
+      if (canManageRules)
+        {
+          'id': 2,
+          'label': 'Certificates & Lots',
+          'icon': Icons.workspace_premium_rounded,
+          'accent': const Color(0xFF059669),
+          'badge': 'Cert',
+          'subtitle': 'Required lot tests per caliber, certificate templates & signatories',
+        },
+      if (isAdmin)
+        {
+          'id': 3,
+          'label': 'Personnel & Access',
+          'icon': Icons.admin_panel_settings_rounded,
+          'accent': const Color(0xFFD97706),
+          'badge': '$usersCount',
+          'subtitle': 'Users/operators registry, digital signatures & role permissions',
+        },
+      {
+        'id': 4,
+        'label': 'System & Diagnostics',
+        'icon': Icons.dns_rounded,
+        'accent': const Color(0xFF475569),
+        'badge': isDesktop ? 'Local' : 'Cloud',
+        'subtitle': 'Workspace paths, cloud sync health & environment diagnostics',
+      },
+    ];
+
+    final validIds = categories.map((c) => c['id'] as int).toList();
+    final int activeCatId = validIds.contains(_selectedControlCategory) ? _selectedControlCategory : validIds.first;
+    final String q = _controlSearchQuery.trim().toLowerCase();
+
+    bool matchesSearch(List<String> keywords) {
+      if (q.isEmpty) return false;
+      return keywords.any((k) => k.contains(q));
+    }
+
+    Widget buildQuickStatPill(IconData icon, String label, String value, Color color) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 5.0),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(20.0),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13.5, color: color),
+            const SizedBox(width: 5.0),
+            Text(value, style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w800)),
+            const SizedBox(width: 4.0),
+            Text(label, style: const TextStyle(color: Color(0xFF475569), fontSize: 11.0, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      );
+    }
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      padding: const EdgeInsets.symmetric(vertical: 6.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
-                    Text(
-                      'Lab Control & Settings',
-                      style: TextStyle(
-                        fontSize: 24.0,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
-                        letterSpacing: -0.5,
+          // Executive Header Card with Quick Stats & Search
+          Container(
+            padding: const EdgeInsets.all(16.0),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14.0),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: const [
+                BoxShadow(color: Color(0x0A0F172A), blurRadius: 12.0, offset: Offset(0, 3)),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10.0),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF0284C7), Color(0xFF0EA5E9)],
+                        ),
+                        borderRadius: BorderRadius.circular(12.0),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x300284C7), blurRadius: 10.0, offset: Offset(0, 4)),
+                        ],
+                      ),
+                      child: const Icon(Icons.tune_rounded, color: Colors.white, size: 22.0),
+                    ),
+                    const SizedBox(width: 14.0),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Lab Control & Settings',
+                            style: TextStyle(
+                              fontSize: 21.0,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                          SizedBox(height: 2.0),
+                          Text(
+                            'Organized control center for equipment fleet, ballistic specifications, certificates, personnel & system health',
+                            style: TextStyle(fontSize: 12.0, color: Color(0xFF64748B)),
+                          ),
+                        ],
                       ),
                     ),
-                    SizedBox(height: 3.0),
-                    Text(
-                      'Native desktop hooks, personnel roles, equipment fleet, and ballistic rules',
-                      style: TextStyle(
-                        fontSize: 13.0,
-                        color: Color(0xFF475569),
+                    const SizedBox(width: 12.0),
+                    SizedBox(
+                      width: 280.0,
+                      height: 36.0,
+                      child: TextField(
+                        controller: _controlSearchController,
+                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A)),
+                        decoration: InputDecoration(
+                          hintText: 'Quick search settings (barrel, primer, rule...)',
+                          hintStyle: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                          prefixIcon: const Icon(Icons.search_rounded, size: 17.0, color: Color(0xFF64748B)),
+                          suffixIcon: q.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.close_rounded, size: 16.0, color: Color(0xFF64748B)),
+                                  padding: EdgeInsets.zero,
+                                  onPressed: () {
+                                    _controlSearchController.clear();
+                                    setState(() => _controlSearchQuery = '');
+                                  },
+                                )
+                              : null,
+                          filled: true,
+                          fillColor: const Color(0xFFF8FAFC),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 0),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10.0),
+                            borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10.0),
+                            borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10.0),
+                            borderSide: const BorderSide(color: Color(0xFF0284C7), width: 1.5),
+                          ),
+                        ),
+                        onChanged: (val) => setState(() => _controlSearchQuery = val),
                       ),
                     ),
                   ],
                 ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _isWorkspaceCardExpanded = false;
-                        _isDiagnosticsCardExpanded = false;
-                        _isPersonnelCardExpanded = false;
-                        _isPermissionsCardExpanded = false;
-                        _isEquipmentCardExpanded = false;
-                        _isCaliberCardExpanded = false;
-                        _isSamplingLocationsCardExpanded = false;
-                        _isRulesCardExpanded = false;
-                        _isLotAcceptanceRequiredTestsCardExpanded = false;
-                        _isCertTemplateCardExpanded = false;
-                      });
-                    },
-                    icon: const Icon(Icons.unfold_less_rounded, size: 16.0, color: Color(0xFF475569)),
-                    label: const Text('Collapse All', style: TextStyle(color: Color(0xFF475569), fontSize: 12.0, fontWeight: FontWeight.bold)),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
-                    ),
+                const SizedBox(height: 12.0),
+                Wrap(
+                  spacing: 8.0,
+                  runSpacing: 6.0,
+                  children: [
+                    buildQuickStatPill(Icons.gps_fixed_rounded, 'Barrels', '${accBarrelsCount + epvBarrelsCount}', const Color(0xFF0284C7)),
+                    buildQuickStatPill(Icons.sensors_rounded, 'GP6 Sensors', '$gp6Count', const Color(0xFF0891B2)),
+                    buildQuickStatPill(Icons.shield_outlined, 'Weapons', '$weaponsCount', const Color(0xFF6366F1)),
+                    buildQuickStatPill(Icons.category_outlined, 'Calibers', '$calibersCount', const Color(0xFF7C3AED)),
+                    buildQuickStatPill(Icons.people_alt_outlined, 'Users', '$usersCount', const Color(0xFFD97706)),
+                  ],
+                ),
+                const SizedBox(height: 14.0),
+                // Modern 5-Tab Category Switcher Strip
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: categories.map((cat) {
+                      final int id = cat['id'] as int;
+                      final bool isSelected = q.isEmpty && activeCatId == id;
+                      final Color accent = cat['accent'] as Color;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8.0),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10.0),
+                          onTap: () {
+                            setState(() {
+                              _selectedControlCategory = id;
+                              _controlSearchQuery = '';
+                              _controlSearchController.clear();
+                              // Auto-expand cards in the chosen category for instant 0-click access
+                              if (id == 0) {
+                                _isEquipmentCardExpanded = true;
+                              } else if (id == 1) {
+                                _isCaliberCardExpanded = true;
+                                _isSamplingLocationsCardExpanded = true;
+                                _isRulesCardExpanded = true;
+                              } else if (id == 2) {
+                                _isLotAcceptanceRequiredTestsCardExpanded = true;
+                                _isCertTemplateCardExpanded = true;
+                              } else if (id == 3) {
+                                _isPersonnelCardExpanded = true;
+                                _isPermissionsCardExpanded = true;
+                              } else if (id == 4) {
+                                _isWorkspaceCardExpanded = true;
+                                _isDiagnosticsCardExpanded = true;
+                              }
+                            });
+                          },
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(horizontal: 13.0, vertical: 9.0),
+                            decoration: BoxDecoration(
+                              color: isSelected ? accent : const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(10.0),
+                              border: Border.all(
+                                color: isSelected ? accent : const Color(0xFFE2E8F0),
+                                width: isSelected ? 1.5 : 1.0,
+                              ),
+                              boxShadow: isSelected
+                                  ? [BoxShadow(color: accent.withValues(alpha: 0.24), blurRadius: 8.0, offset: const Offset(0, 3))]
+                                  : null,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(cat['icon'] as IconData, size: 16.0, color: isSelected ? Colors.white : accent),
+                                const SizedBox(width: 7.0),
+                                Text(
+                                  cat['label'] as String,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: isSelected ? Colors.white : const Color(0xFF1E293B),
+                                  ),
+                                ),
+                                const SizedBox(width: 7.0),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 1.5),
+                                  decoration: BoxDecoration(
+                                    color: isSelected ? Colors.white.withValues(alpha: 0.22) : accent.withValues(alpha: 0.10),
+                                    borderRadius: BorderRadius.circular(10.0),
+                                  ),
+                                  child: Text(
+                                    cat['badge'] as String,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: isSelected ? Colors.white : accent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
                   ),
-                  const SizedBox(width: 8.0),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _isWorkspaceCardExpanded = true;
-                        _isDiagnosticsCardExpanded = true;
-                        _isPersonnelCardExpanded = true;
-                        _isPermissionsCardExpanded = true;
-                        _isEquipmentCardExpanded = true;
-                        _isCaliberCardExpanded = true;
-                        _isSamplingLocationsCardExpanded = true;
-                        _isRulesCardExpanded = true;
-                        _isLotAcceptanceRequiredTestsCardExpanded = true;
-                        _isCertTemplateCardExpanded = true;
-                      });
-                    },
-                    icon: const Icon(Icons.unfold_more_rounded, size: 16.0, color: Color(0xFF0284C7)),
-                    label: const Text('Expand All', style: TextStyle(color: Color(0xFF0284C7), fontSize: 12.0, fontWeight: FontWeight.bold)),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFF38BDF8)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 16.0),
-          
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 1. Workspace Settings Card
+          const SizedBox(height: 14.0),
+
+          // Active Category Content (or live cross-category search results)
+          if (q.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10.0, left: 4.0),
+              child: Text(
+                'Showing Control sections matching "$_controlSearchQuery"',
+                style: const TextStyle(color: Color(0xFF0284C7), fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+            if (isAdmin && matchesSearch(['equipment', 'fleet', 'barrel', 'accuracy', 'epvat', 'transducer', 'gp6', 'gp1', 'weapon', 'supplier', 'primer', 'propellant', 'powder', 'bullet', 'round', 'counter'])) ...[
+              _buildEquipmentFleetCard(double.infinity),
+              const SizedBox(height: 12.0),
+            ],
+            if (canManageRules && matchesSearch(['caliber', 'spec', 'specification', '5.56', '7.62', '9mm', 'ss109', 'm80', 'm193'])) ...[
+              _buildCaliberManagementCard(double.infinity),
+              const SizedBox(height: 12.0),
+            ],
+            if (canManageRules && matchesSearch(['sampling', 'location', 'line', 'machine', 'station'])) ...[
+              _buildSamplingLocationsCard(double.infinity),
+              const SizedBox(height: 12.0),
+            ],
+            if (canManageRules && matchesSearch(['rule', 'limit', 'formula', 'epvat', 'waterproof', 'extraction', 'accuracy', 'function', 'stress', 'primer', 'terminal', 'pressure', 'velocity'])) ...[
+              _buildRulesManagementCard(double.infinity),
+              const SizedBox(height: 12.0),
+            ],
+            if (canManageRules && matchesSearch(['lot', 'required', 'acceptance', 'test', 'completion'])) ...[
+              _buildLotAcceptanceRequiredTestsCard(double.infinity),
+              const SizedBox(height: 12.0),
+            ],
+            if (canManageRules && matchesSearch(['certificate', 'template', 'signatory', 'signature', 'technician', 'supervisor', 'manager', 'report'])) ...[
+              _buildCertificateTemplateCard(double.infinity),
+              const SizedBox(height: 12.0),
+            ],
+            if (isAdmin && matchesSearch(['user', 'operator', 'personnel', 'staff', 'account', 'password', 'signature', 'login'])) ...[
+              _buildOperatorManagementCard(double.infinity),
+              const SizedBox(height: 12.0),
+            ],
+            if (isAdmin && matchesSearch(['permission', 'role', 'access', 'matrix', 'admin', 'technician', 'supervisor', 'manager'])) ...[
+              _buildRolePermissionsCard(double.infinity),
+              const SizedBox(height: 12.0),
+            ],
+            if (matchesSearch(['workspace', 'log', 'folder', 'storage', 'csv', 'backup', 'export', 'sync', 'alert'])) ...[
               _buildWorkspaceSettingsCard(isDesktop),
               const SizedBox(height: 12.0),
-
-              // 2. Diagnostics Card
-              _buildDiagnosticsCard(),
-
-              // 3. Personnel & Role Management (Admin only)
-              if (_currentUserRole == UserRole.admin) ...[
-                const SizedBox(height: 12.0),
-                _buildOperatorManagementCard(double.infinity),
-                const SizedBox(height: 12.0),
-                // 4. Role Permissions & Access Matrix (Admin only)
-                _buildRolePermissionsCard(double.infinity),
-                const SizedBox(height: 12.0),
-                // 5. Equipment Fleet & Round Tracking (Admin only)
-                _buildEquipmentFleetCard(double.infinity),
-              ],
-
-              // 6. Calibers, Sampling Locations & Rules Management (Admin only or authorized roles)
-              if (_currentUserRole == UserRole.admin || _hasPermission('can_manage_rules')) ...[
-                const SizedBox(height: 12.0),
-                _buildCaliberManagementCard(double.infinity),
-                const SizedBox(height: 12.0),
-                _buildSamplingLocationsCard(double.infinity),
-                const SizedBox(height: 12.0),
-                _buildRulesManagementCard(double.infinity),
-                const SizedBox(height: 12.0),
-                _buildLotAcceptanceRequiredTestsCard(double.infinity),
-                const SizedBox(height: 12.0),
-                _buildCertificateTemplateCard(double.infinity),
-              ],
             ],
-          ),
+            if (matchesSearch(['diagnostic', 'system', 'os', 'cloud', 'supabase', 'health', 'version', 'info'])) ...[
+              _buildDiagnosticsCard(),
+              const SizedBox(height: 12.0),
+            ],
+          ] else if (activeCatId == 0 && isAdmin) ...[
+            _buildEquipmentFleetCard(double.infinity),
+          ] else if (activeCatId == 1 && canManageRules) ...[
+            _buildCaliberManagementCard(double.infinity),
+            const SizedBox(height: 12.0),
+            _buildSamplingLocationsCard(double.infinity),
+            const SizedBox(height: 12.0),
+            _buildRulesManagementCard(double.infinity),
+          ] else if (activeCatId == 2 && canManageRules) ...[
+            _buildLotAcceptanceRequiredTestsCard(double.infinity),
+            const SizedBox(height: 12.0),
+            _buildCertificateTemplateCard(double.infinity),
+          ] else if (activeCatId == 3 && isAdmin) ...[
+            _buildOperatorManagementCard(double.infinity),
+            const SizedBox(height: 12.0),
+            _buildRolePermissionsCard(double.infinity),
+          ] else ...[
+            _buildWorkspaceSettingsCard(isDesktop),
+            const SizedBox(height: 12.0),
+            _buildDiagnosticsCard(),
+          ],
         ],
       ),
     );
@@ -12389,7 +12632,7 @@ class _MainShellState extends State<MainShell> {
                         children: [
                           const Expanded(
                             child: Text(
-                              'v2.0.19',
+                              'v2.0.20',
                               style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11.0),
                               overflow: TextOverflow.ellipsis,
                             ),

@@ -314,6 +314,18 @@ class SupabaseService {
       sanitized['notes'] = cleaned.isEmpty ? tag : '$cleaned $tag';
     }
 
+    final String pA3 = (source['primer_alpha3'] ?? source['primerAlpha3'] ?? '').toString().trim();
+    final String pEmax = (source['primer_emax'] ?? source['primerEmax'] ?? '').toString().trim();
+    final String pEmin = (source['primer_emin'] ?? source['primerEmin'] ?? '').toString().trim();
+    final String pTbl = (source['primer_drop_table'] ?? source['primerDropTable'] ?? '').toString().trim();
+    if (pA3.isNotEmpty || pEmax.isNotEmpty || pEmin.isNotEmpty || pTbl.isNotEmpty) {
+      final origNotes = (sanitized['notes'] ?? '').toString();
+      final cleaned = origNotes.replaceAll(RegExp(r'\s*\[PRIMER_EXTRA\|[^\]]*\]'), '').trim();
+      final tblB64 = pTbl.isNotEmpty ? base64Encode(utf8.encode(pTbl)) : '';
+      final tag = '[PRIMER_EXTRA|a3:$pA3|emax:$pEmax|emin:$pEmin|tbl:$tblB64]';
+      sanitized['notes'] = cleaned.isEmpty ? tag : '$cleaned $tag';
+    }
+
     sanitized.remove('is_retest');
     sanitized.remove('retest_timestamp');
     sanitized.remove('retest_operator');

@@ -1070,6 +1070,31 @@ class BallisticRecord {
       } catch (_) {}
     }
 
+    String primerAlpha3 = toStr(map['primer_alpha3']);
+    String primerEmax = toStr(map['primer_emax']);
+    String primerEmin = toStr(map['primer_emin']);
+    String primerDropTable = toStr(map['primer_drop_table']);
+    final primerExtraMatch = RegExp(r'\[PRIMER_EXTRA\|([^\]]*)\]').firstMatch(rawNotes);
+    if (primerExtraMatch != null) {
+      try {
+        final parts = primerExtraMatch.group(1)!.split('|');
+        for (final part in parts) {
+          if (part.startsWith('a3:') && primerAlpha3.isEmpty) {
+            primerAlpha3 = part.substring(3).trim();
+          } else if (part.startsWith('emax:') && primerEmax.isEmpty) {
+            primerEmax = part.substring(5).trim();
+          } else if (part.startsWith('emin:') && primerEmin.isEmpty) {
+            primerEmin = part.substring(5).trim();
+          } else if (part.startsWith('tbl:') && primerDropTable.isEmpty) {
+            final encoded = part.substring(4).trim();
+            if (encoded.isNotEmpty) {
+              primerDropTable = utf8.decode(base64Decode(encoded));
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
     return BallisticRecord(
       id: map['id']?.toString(),
       timestamp: toStr(map['timestamp']),
@@ -1170,10 +1195,10 @@ class BallisticRecord {
       primerSD: toStr(map['primer_sd']),
       primerAllFireH: toStr(map['primer_all_fire_h']),
       primerNoFireH: toStr(map['primer_no_fire_h']),
-      primerAlpha3: toStr(map['primer_alpha3']),
-      primerEmax: toStr(map['primer_emax']),
-      primerEmin: toStr(map['primer_emin']),
-      primerDropTable: toStr(map['primer_drop_table']),
+      primerAlpha3: primerAlpha3,
+      primerEmax: primerEmax,
+      primerEmin: primerEmin,
+      primerDropTable: primerDropTable,
       t4Mean: toStr(map['t4_mean']),
       t4Min: toStr(map['t4_min']),
       t4Max: toStr(map['t4_max']),

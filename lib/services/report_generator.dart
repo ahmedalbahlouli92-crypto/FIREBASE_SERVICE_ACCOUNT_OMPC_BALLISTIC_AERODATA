@@ -68,6 +68,9 @@ class ReportGenerator {
     s = s.replaceAll(RegExp(r'\bREF\s*\d+\b', caseSensitive: false), ' ').trim();
     s = s.replaceAll(RegExp(r'\[TECH:[^\]]*\]', caseSensitive: false), ' ').trim();
     s = s.replaceAll(RegExp(r'\[BULLET\|[^\]]*\]', caseSensitive: false), ' ').trim();
+    s = s.replaceAll(RegExp(r'\[PRIMER_EXTRA\|[^\]]*\]', caseSensitive: false), ' ').trim();
+    s = s.replaceAll(RegExp(r'\[ATTEMPT:[^\]]*\]', caseSensitive: false), ' ').trim();
+    s = s.replaceAll(RegExp(r'\[EXP\|[^\]]*\]', caseSensitive: false), ' ').trim();
     s = s.replaceAll(RegExp(r'\[RETEST\|[^\]]*\]', caseSensitive: false), ' ').trim();
 
     if (s.contains('Temps:')) {

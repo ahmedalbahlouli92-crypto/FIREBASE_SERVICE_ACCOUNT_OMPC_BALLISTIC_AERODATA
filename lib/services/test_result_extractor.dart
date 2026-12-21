@@ -933,7 +933,6 @@ class TestResultExtractor {
     if (t1 != null && t1.isNotEmpty) {
       f['epvatSensor1'] = t1.trim();
       f['transducer1'] = t1.trim();
-      f['gp6Serial'] = t1.trim();
       s.add('Transducer 1: ${f['epvatSensor1']}');
     } else if (content.isNotEmpty) {
       final m1 = RegExp(
@@ -945,7 +944,6 @@ class TestResultExtractor {
         if (val.isNotEmpty) {
           f['epvatSensor1'] = val;
           f['transducer1'] = val;
-          f['gp6Serial'] = val;
           s.add('Transducer 1: $val');
         }
       } else {
@@ -958,7 +956,6 @@ class TestResultExtractor {
           if (val.isNotEmpty) {
             f['epvatSensor1'] = val;
             f['transducer1'] = val;
-            f['gp6Serial'] = val;
             s.add('Transducer: $val');
           }
         }
@@ -988,6 +985,7 @@ class TestResultExtractor {
     if (t2 != null && t2.isNotEmpty) {
       f['epvatSensor2'] = t2.trim();
       f['transducer2'] = t2.trim();
+      f['gp6Serial'] = t2.trim();
       s.add('Transducer 2: ${f['epvatSensor2']}');
     } else if (content.isNotEmpty) {
       final m2 = RegExp(
@@ -999,6 +997,7 @@ class TestResultExtractor {
         if (val.isNotEmpty) {
           f['epvatSensor2'] = val;
           f['transducer2'] = val;
+          f['gp6Serial'] = val;
           s.add('Transducer 2: $val');
         }
       }

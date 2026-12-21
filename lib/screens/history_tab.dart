@@ -547,6 +547,7 @@ class _HistoryTabState extends State<HistoryTab> {
     'Primer Sensitivity Test',
     'Propellant Test',
     'Bullet components',
+    'Component Experiment',
   ];
 
   @override
@@ -1776,6 +1777,7 @@ class _HistoryTabState extends State<HistoryTab> {
       'Primer Sensitivity Test',
       'Propellant Test',
       'Bullet components',
+      'Component Experiment',
       'Firing Rate Cycle Test',
       'Terminal Effect Test',
     ];
@@ -3570,6 +3572,29 @@ class _HistoryTabState extends State<HistoryTab> {
           _buildParamValueSpan('Alum Pen.', stats['aluminum']!),
         ],
       );
+    } else if (r.testName == 'Component Experiment') {
+      final exp = _parseExperimentMeta(r.notes);
+      final comp = exp['comp'] ?? 'Component';
+      final title = exp['title'] ?? '';
+      final method = exp['method'] ?? '';
+      final resText = exp['res'] ?? '';
+      final verdict = exp['verdict'] ?? '';
+      final verdictColor = verdict.toLowerCase().contains('promising') || verdict.toLowerCase().contains('adopt')
+          ? const Color(0xFF15803D)
+          : (verdict.toLowerCase().contains('not suitable')
+              ? const Color(0xFFDC2626)
+              : const Color(0xFF7C3AED));
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _buildParamValueSpan(comp, title.isNotEmpty ? title : (method.isNotEmpty ? method : 'R&D Trial'), valueColor: const Color(0xFF0F172A)),
+          if (resText.isNotEmpty)
+            _buildParamValueSpan('Results', resText),
+          if (verdict.isNotEmpty)
+            _buildParamValueSpan('Verdict', verdict, valueColor: verdictColor),
+        ],
+      );
     } else {
       final clean = ReportGenerator.cleanRemarks(r.notes);
       content = Text(
@@ -3584,16 +3609,75 @@ class _HistoryTabState extends State<HistoryTab> {
     );
   }
 
+  Map<String, String> _parseExperimentMeta(String rawNotes) {
+    final map = <String, String>{};
+    final m = RegExp(r'\[EXP\|([^\]]*)\]').firstMatch(rawNotes);
+    if (m != null) {
+      for (final part in m.group(1)!.split('|')) {
+        final idx = part.indexOf(':');
+        if (idx > 0) {
+          map[part.substring(0, idx).trim()] = part.substring(idx + 1).trim();
+        }
+      }
+    }
+    return map;
+  }
+
+  ({int attemptNo, String reason}) _getAttemptBadgeInfo(BallisticRecord r) {
+    int taggedNo = 0;
+    String reason = '';
+    final m = RegExp(r'\[ATTEMPT:(\d+)(?:\|reason:([^\]]*))?\]').firstMatch(r.notes);
+    if (m != null) {
+      taggedNo = int.tryParse(m.group(1) ?? '') ?? 0;
+      reason = (m.group(2) ?? '').trim();
+    }
+    final lotKey = (r.lotNo.trim().isNotEmpty ? r.lotNo.trim() : r.hopperNo.trim()).toLowerCase();
+    if (lotKey.isEmpty) {
+      return (attemptNo: taggedNo > 1 ? taggedNo : 1, reason: reason);
+    }
+    final peers = widget.records.where((other) {
+      final otherLot = (other.lotNo.trim().isNotEmpty ? other.lotNo.trim() : other.hopperNo.trim()).toLowerCase();
+      return otherLot == lotKey &&
+          other.testName.trim().toLowerCase() == r.testName.trim().toLowerCase() &&
+          _getMajorCaliber(other.caliber) == _getMajorCaliber(r.caliber);
+    }).toList();
+    if (peers.length <= 1) {
+      return (attemptNo: taggedNo > 1 ? taggedNo : 1, reason: reason);
+    }
+    peers.sort((a, b) {
+      final da = _parseRecordUserTime(a).millisecondsSinceEpoch;
+      final db = _parseRecordUserTime(b).millisecondsSinceEpoch;
+      if (da != db) return da.compareTo(db);
+      return a.timestamp.compareTo(b.timestamp);
+    });
+    final idx = peers.indexWhere((p) =>
+        (p.id != null && r.id != null && p.id == r.id) ||
+        (p.timestamp == r.timestamp && p.referenceNo == r.referenceNo));
+    final computedNo = idx >= 0 ? (idx + 1) : 1;
+    final finalNo = taggedNo > 1 ? taggedNo : computedNo;
+    return (attemptNo: finalNo, reason: reason);
+  }
+
+  String _formatOrdinalTest(int n) {
+    if (n % 100 >= 11 && n % 100 <= 13) return '${n}th Test';
+    switch (n % 10) {
+      case 1: return '${n}st Test';
+      case 2: return '${n}nd Test';
+      case 3: return '${n}rd Test';
+      default: return '${n}th Test';
+    }
+  }
+
   List<String> get testNames {
     if (widget.currentModule == 'Daily Test' || widget.currentModule == 'Daily Test Report') {
       return _baseTestNames
-          .where((t) => t != 'Primer Sensitivity Test' && t != 'Propellant Test' && t != 'Bullet components')
+          .where((t) => t != 'Primer Sensitivity Test' && t != 'Propellant Test' && t != 'Bullet components' && t != 'Component Experiment')
           .toList();
     }
     if (widget.currentModule == 'Component Test') {
-      return const ['Primer Sensitivity Test', 'Propellant Test', 'Bullet components'];
+      return const ['Primer Sensitivity Test', 'Propellant Test', 'Bullet components', 'Component Experiment'];
     }
-    return _baseTestNames.where((t) => t != 'Propellant Test' && t != 'Bullet components').toList();
+    return _baseTestNames.where((t) => t != 'Propellant Test' && t != 'Bullet components' && t != 'Component Experiment').toList();
   }
 
   void _openRecordReportNoSave(BallisticRecord r) {
@@ -5523,43 +5607,78 @@ class _HistoryTabState extends State<HistoryTab> {
               ),
             ),
           ),
-          // 3. TEST NAME
+          // 3. TEST NAME (+ 2nd / 3rd Test repeat badge when applicable)
           Expanded(
             flex: _flexTestName,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4.0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 3.0),
-                  decoration: BoxDecoration(
-                    color: testAccent.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(6.0),
-                    border: Border.all(color: testAccent.withValues(alpha: 0.30)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+              child: Builder(
+                builder: (_) {
+                  final attempt = _getAttemptBadgeInfo(r);
+                  final Color badgeColor = attempt.attemptNo == 2
+                      ? const Color(0xFFD97706)
+                      : (attempt.attemptNo == 3 ? const Color(0xFFEA580C) : const Color(0xFF7C3AED));
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Container(
-                        width: 6.0,
-                        height: 6.0,
+                        padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 3.0),
                         decoration: BoxDecoration(
-                          color: testAccent,
-                          shape: BoxShape.circle,
+                          color: testAccent.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(6.0),
+                          border: Border.all(color: testAccent.withValues(alpha: 0.30)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6.0,
+                              height: 6.0,
+                              decoration: BoxDecoration(
+                                color: testAccent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 5.0),
+                            Flexible(
+                              child: Text(
+                                r.testName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: testAccent, fontSize: 10.0, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 5.0),
-                      Flexible(
-                        child: Text(
-                          r.testName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: testAccent, fontSize: 10.0, fontWeight: FontWeight.w800),
+                      if (attempt.attemptNo > 1) ...[
+                        const SizedBox(height: 3.0),
+                        Tooltip(
+                          message: attempt.reason.isNotEmpty
+                              ? '${_formatOrdinalTest(attempt.attemptNo)} — Reason: ${attempt.reason}'
+                              : '${_formatOrdinalTest(attempt.attemptNo)} for this lot/hopper',
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: badgeColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(5.0),
+                              border: Border.all(color: badgeColor.withValues(alpha: 0.45)),
+                            ),
+                            child: Text(
+                              attempt.reason.isNotEmpty
+                                  ? '${_formatOrdinalTest(attempt.attemptNo)} · ${attempt.reason}'
+                                  : _formatOrdinalTest(attempt.attemptNo),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: badgeColor, fontSize: 9.0, fontWeight: FontWeight.w800),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ],
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),
