@@ -19,9 +19,9 @@ function getGitHubToken() {
 const GITHUB_TOKEN = getGitHubToken();
 const OWNER = 'ahmedalbahlouli92-crypto';
 const REPO = 'FIREBASE_SERVICE_ACCOUNT_OMPC_BALLISTIC_AERODATA';
-const TAG_NAME = 'v2.0.20';
-const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.20 (Primer Auto-Fill, Transducer 1/2 Mapping, Caliber Barrels, Repeat Test Alerts, Component Experiments & 5-Tab Control Center)';
-const BODY = `## OMPC Ballistic AeroData v2.0.20
+const TAG_NAME = 'v2.0.21';
+const RELEASE_NAME = 'OMPC Ballistic AeroData v2.0.21 (Primer Auto-Fill, Transducer 1/2 Mapping, Caliber Barrels, Repeat Test Alerts, Component Experiments & 5-Tab Control Center)';
+const BODY = `## OMPC Ballistic AeroData v2.0.21
 
 ### Key Fixes & Enhancements:
 1. **Lot Acceptance & EPVAT Primer Lot Filtering + Auto-Fill**:
@@ -148,7 +148,7 @@ async function main() {
     { name: 'OMPC_Ballistic_AeroData.exe', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.exe' },
     { name: 'OMPC_Ballistic_AeroData_Portable.zip', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_Portable.zip' },
     { name: 'Force_Unlock_All.bat', path: 'C:\\Users\\user\\Desktop\\Force_Unlock_All.bat' },
-    { name: 'OMPC_Ballistic_AeroData_v2.0.20.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.20.apk' },
+    { name: 'OMPC_Ballistic_AeroData_v2.0.21.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData_v2.0.21.apk' },
     { name: 'OMPC_Ballistic_AeroData.apk', path: 'C:\\Users\\user\\Desktop\\OMPC_Ballistic_AeroData.apk' },
     { name: 'supabase_tables_setup.sql', path: path.join(__dirname, '..', 'supabase_tables_setup.sql') }
   ];

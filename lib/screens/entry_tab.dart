@@ -3026,13 +3026,18 @@ class _EntryTabState extends State<EntryTab> {
       } else if (_testName == 'Primer Sensitivity Test') {
         final prRules = _getPrimerRulesForCaliber();
         _primerDropWeightController.text = ((prRules['drop_weight'] ?? 55.0) as num).toStringAsFixed(1);
+        _primerSupplier = '';
         _selectedComponentPrimerLot = null;
         _clearPrimerFields();
+        if (widget.currentModule == 'Lot Acceptance Test') {
+          _locationController.clear();
+          _producedController.clear();
+        }
       }
+      _pendingSavedDraft = null;
     });
     widget.onTestNameChanged(newTest);
-    _loadSavedDraft();
-    _scheduleAutoSave();
+    _checkForSavedDraft();
   }
 
   void _updateEpvatSampleSizeForCaliber(String cal) {
@@ -12311,7 +12316,14 @@ class _EntryTabState extends State<EntryTab> {
       _primerDropWeightController.text = defaultDropWeight.toStringAsFixed(1);
     }
 
-    _initPrimerDropTable();
+    if (!isLotPrimerLocked) {
+      _initPrimerDropTable();
+    }
+
+    final bool hasLotPrimerSelected = (_selectedComponentPrimerLot ?? '').trim().isNotEmpty;
+    final bool hasPopulatedDropRows = _primerDropTableRows.any(
+      (r) => r.f.text.trim().isNotEmpty || r.m.text.trim().isNotEmpty,
+    );
 
     // Compute live totals for display
     int totalF = 0;
@@ -12441,7 +12453,8 @@ class _EntryTabState extends State<EntryTab> {
               ),
           ],
 
-          // 1. Drop Table Section matching laboratory test report
+          // 1. Drop Table Section matching laboratory test report (hidden when empty in Lot Acceptance so no fake 130/155/0 rows appear)
+          if (!isLotPrimerLocked || (hasLotPrimerSelected && hasPopulatedDropRows))
           Container(
             decoration: BoxDecoration(
               color: Colors.white,
@@ -13648,10 +13661,9 @@ class _EntryTabState extends State<EntryTab> {
       _loadPrimerDropTableFromJson(match.primerDropTable);
     } else {
       for (final row in _primerDropTableRows) {
-        row.f.clear();
-        row.m.clear();
-        row.pi.clear();
+        row.dispose();
       }
+      _primerDropTableRows.clear();
     }
     if (match.produced > 0) _producedController.text = match.produced.toString();
     if (match.defects >= 0) _primerMisfiresCountController.text = match.defects.toString();
@@ -13669,10 +13681,17 @@ class _EntryTabState extends State<EntryTab> {
     _primerAlpha3Controller.clear();
     _primerEmaxController.clear();
     _primerEminController.clear();
-    for (final row in _primerDropTableRows) {
-      row.f.clear();
-      row.m.clear();
-      row.pi.clear();
+    if (widget.currentModule == 'Lot Acceptance Test') {
+      for (final row in _primerDropTableRows) {
+        row.dispose();
+      }
+      _primerDropTableRows.clear();
+    } else {
+      for (final row in _primerDropTableRows) {
+        row.f.clear();
+        row.m.clear();
+        row.pi.clear();
+      }
     }
     _producedController.clear();
     _primerMisfiresCountController.clear();
@@ -13997,9 +14016,12 @@ class _EntryTabState extends State<EntryTab> {
     }
 
     if (isLotAcceptance && _testName == 'Primer Sensitivity Test') {
-      final matchingRecords = widget.componentPrimerRecords
-          .where((r) => r.testName.toLowerCase().contains('primer') && _isSameCaliberFamily(r.caliber, _caliber))
-          .toList();
+      final bool hasCaliberSelected = _caliber.trim().isNotEmpty;
+      final matchingRecords = !hasCaliberSelected
+          ? <BallisticRecord>[]
+          : widget.componentPrimerRecords
+              .where((r) => r.testName.toLowerCase().contains('primer') && _isSameCaliberFamily(r.caliber, _caliber))
+              .toList();
 
       final availableSuppliers = matchingRecords
           .map((r) => _normalizePrimerSupplierName(r.primerSupplier) == 'unis "ginex"'
@@ -14055,7 +14077,28 @@ class _EntryTabState extends State<EntryTab> {
               style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12.0),
             ),
             const SizedBox(height: 14.0),
-            if (matchingRecords.isEmpty)
+            if (!hasCaliberSelected)
+              Container(
+                padding: const EdgeInsets.all(12.0),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0284C7).withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(6.0),
+                  border: Border.all(color: const Color(0xFF38BDF8).withOpacity(0.4)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.info_outline, color: Color(0xFF38BDF8), size: 18),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Select a Caliber Specification above first to load verified Primer Suppliers and Primer Lots from Component Test.',
+                        style: TextStyle(color: Color(0xFFBAE6FD), fontSize: 12.0, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (matchingRecords.isEmpty)
               Container(
                 padding: const EdgeInsets.all(12.0),
                 decoration: BoxDecoration(
